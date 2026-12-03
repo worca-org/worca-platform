@@ -132,6 +132,7 @@ function auditText(e, n) {
     case 'instance.upgrade_rolled_back': return html`The upgrade of ${inst()} was rolled back`;
     case 'instance.auto_update_set': return d.mode === 'off' ? html`Turned automatic updates of ${inst()} off`
       : html`Set automatic updates of ${inst()} to ${d.mode === 'minor' ? 'micro and minor releases' : 'micro releases'}`;
+    case 'instance.keep_running_set': return d.enabled ? html`Set ${inst()} to keep running` : html`Let ${inst()} sleep when idle again`;
     case 'instance.suspended': return html`${inst()} fell asleep`;
     case 'instance.delete_started': return html`Started deleting ${inst()}`;
     case 'instance.deleted': return html`Deleted ${inst()}`;

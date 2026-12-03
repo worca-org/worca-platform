@@ -633,6 +633,24 @@ function autoUpdateRow(inst, admin) {
     <div class="r"><span class="switch"><input type="checkbox" id="auto-update-minor" ${minor ? 'checked' : ''} ${micro ? '' : 'disabled'}><i></i></span></div></label>`;
 }
 
+/**
+ * Keep running (D81): never put to sleep for lack of visits, for instances that work on their own.
+ * Tenant admins switch it (PUT …/keep-running); members see the state. It wakes nothing: an
+ * instance asleep when it is turned on stays asleep until it is next opened or a run is due.
+ */
+function keepRunningRow(inst, admin) {
+  const on = !!inst.keepRunning;
+  const line = 'Never sleep for lack of visits. For instances that work on their own, such as ones that watch another service';
+  const asleep = on && (inst.status === 'suspended' || inst.status === 'stopped')
+    ? html`<span class="muted" id="keep-running-asleep">${inst.status === 'stopped' ? 'Stays stopped: applies once it runs again.' : 'Asleep now: stays running from the next time it wakes.'}</span>`
+    : '';
+  if (!admin) {
+    return html`<div class="row" id="keep-running-row">${icon('activity')}<div class="t"><b>Keep running</b><span>${line}</span>${asleep}</div><div class="r" id="keep-running-state">${on ? 'On' : 'Off'}</div></div>`;
+  }
+  return html`<label class="row" id="keep-running-row" for="keep-running">${icon('activity')}<div class="t"><b>Keep running</b><span>${line}</span>${asleep}</div>
+    <div class="r"><span class="switch"><input type="checkbox" id="keep-running" ${on ? 'checked' : ''} ${inst.status === 'deleting' ? 'disabled' : ''}><i></i></span></div></label>`;
+}
+
 // ---- remote access in Worca (D72) -------------------------------------------------------------
 
 /** "Terminal and actions off" and the like, from the instance's remoteAccess. */
@@ -698,11 +716,14 @@ function egressRow(inst, admin, eg) {
 
 function runsSection(inst, admin, eg, git, pfields) {
   const next = inst.nextScheduledAt ? inst.nextScheduledAt * 1000 : null;
-  const sleep = inst.suspendable === null || inst.suspendable === undefined
+  const sleep = inst.keepRunning
+    ? 'Stays awake: Keep running is on'
+    : inst.suspendable === null || inst.suspendable === undefined
     ? 'Not reported yet'
     : inst.suspendable ? 'Sleeps after a while without visits; wakes when someone opens it' : 'Stays awake: pipelines are running';
   return html`<div><div class="label">How it runs</div><div class="rows">
-    <div class="row">${icon('moon')}<div class="t"><b>Sleep when idle</b><span>${sleep}</span></div></div>
+    <div class="row" id="sleep-row">${icon('moon')}<div class="t"><b>Sleep when idle</b><span>${sleep}</span></div></div>
+    ${keepRunningRow(inst, admin)}
     ${autoUpdateRow(inst, admin)}
     ${sizeRow(inst, admin)}
     ${remoteRow(inst, admin)}
@@ -784,6 +805,7 @@ const detail = {
       $('#edit-teams', el)?.addEventListener('click', () => teamsModal());
       $('#auto-update', el)?.addEventListener('change', (e) => setAutoUpdate(e.currentTarget));
       $('#auto-update-minor', el)?.addEventListener('change', (e) => setAutoUpdate(e.currentTarget));
+      $('#keep-running', el)?.addEventListener('change', (e) => setKeepRunning(e.currentTarget));
       $('#edit-remote', el)?.addEventListener('click', () => remoteModal());
       $('#edit-size', el)?.addEventListener('click', (e) => busy(e.currentTarget, () => sizeModal()));
       $('#edit-egress', el)?.addEventListener('click', () => egressModal());
@@ -919,6 +941,20 @@ const detail = {
       box.disabled = true;
       try {
         await api.put(`${path}/auto-update`, { mode }); // the switch shows the new state
+        await reload();
+      } catch (x) {
+        box.checked = !box.checked;
+        toast(errorText(x), 'error');
+      } finally {
+        box.disabled = false;
+      }
+    }
+
+    /** D81: one switch, saved at once; the page then shows what the API stored. */
+    async function setKeepRunning(box) {
+      box.disabled = true;
+      try {
+        await api.put(`${path}/keep-running`, { enabled: box.checked });
         await reload();
       } catch (x) {
         box.checked = !box.checked;

@@ -615,6 +615,7 @@ const ACTIONS = {
   'instance.egress_reset': (d, e, n) => `${n.cap(n.inst(e.targetId))} follows the org's outbound network policy again`,
   'instance.auto_update_set': (d, e, n) => (d.mode === 'off' ? `Turned automatic updates of ${n.inst(e.targetId)} off`
     : `Set automatic updates of ${n.inst(e.targetId)} to ${d.mode === 'minor' ? 'micro and minor releases' : 'micro releases'}`),
+  'instance.keep_running_set': (d, e, n) => (d.enabled ? `Set ${n.inst(e.targetId)} to keep running` : `Let ${n.inst(e.targetId)} sleep when idle again`),
   'instance.suspended': (d, e, n) => `${n.cap(n.inst(e.targetId))} fell asleep`,
   'instance.delete_started': (d, e, n) => `Started deleting ${n.inst(e.targetId)}`,
   'instance.deleted': (d, e, n) => `Deleted ${n.inst(e.targetId)}`,
@@ -641,7 +642,7 @@ const SAID = {
   'instance.egress_set': ['to', 'from'], 'instance.egress_reset': ['to', 'from'], 'instance.size_set': ['to', 'from', 'appliesOnStart'],
   'member.role_changed': ['to'], 'invitation.created': ['email', 'role'], 'invitation.resent': ['email'], 'team.created': ['name'], 'team.renamed': ['name'],
   'team.member_added': ['userId'], 'team.member_removed': ['userId'], 'instance.policy_updated': ['requiredMethods'], 'instance.created': ['version'],
-  'instance.teams_changed': ['added', 'removed'], 'instance.upgrade_started': ['to'], 'instance.upgraded': ['to'], 'instance.auto_update_set': ['mode'], 'domain.added': ['domain'],
+  'instance.teams_changed': ['added', 'removed'], 'instance.upgrade_started': ['to'], 'instance.upgraded': ['to'], 'instance.auto_update_set': ['mode'], 'instance.keep_running_set': ['enabled'], 'domain.added': ['domain'],
   'domain.verified': ['domain'], 'domain.removed': ['domain'], 'sso.registered': ['type', 'domain'], 'sso.removed': ['providerId', 'sessionsEnded'],
   'confirmation.started': ['action'], 'confirmation.completed': ['action'], 'auth.signed_in': ['method'],
 };
@@ -792,7 +793,7 @@ function actionLabel(a) {
     'instance.policy_updated': 'Instance sign-in rule changed', 'instance.stopped': 'Instance stopped', 'instance.stop_lifted': 'Instance allowed again',
     'instance.create_started': 'Instance creation started', 'instance.created': 'Instance ready', 'instance.create_failed': 'Instance setup failed',
     'instance.renamed': 'Instance renamed', 'instance.provider_settings_set': 'Hosting settings changed', 'instance.teams_changed': 'Instance access changed', 'instance.upgrade_started': 'Upgrade started',
-    'instance.upgraded': 'Upgraded', 'instance.upgrade_rolled_back': 'Upgrade rolled back', 'instance.auto_update_set': 'Automatic updates changed', 'instance.size_set': 'Compute size changed', 'instance.suspended': 'Fell asleep', 'instance.delete_started': 'Deletion started',
+    'instance.upgraded': 'Upgraded', 'instance.upgrade_rolled_back': 'Upgrade rolled back', 'instance.auto_update_set': 'Automatic updates changed', 'instance.keep_running_set': 'Keep running changed', 'instance.size_set': 'Compute size changed', 'instance.suspended': 'Fell asleep', 'instance.delete_started': 'Deletion started',
     'instance.deleted': 'Instance deleted', 'instance.op_restarted': 'Operation restarted', 'instance.rotate_started': 'Credential renewal started', 'instance.secrets_rotated': 'Credentials renewed', 'auth.signed_in': 'Signed in', 'auth.sign_in_failed': 'Sign-in failed',
     'auth.signed_out': 'Signed out', 'auth.passkey_added': 'Passkey added', 'domain.added': 'Domain added', 'domain.verified': 'Domain verified',
     'domain.verify_failed': 'Domain check failed', 'domain.removed': 'Domain removed', 'sso.registered': 'SSO connected', 'sso.removed': 'SSO removed',
