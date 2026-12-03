@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Added
+
+- The console on a Cloudflare for SaaS custom hostname (D81): `console: { via: 'custom-hostname',
+  target: 'console' }` in an environment serves the console's hostname as a custom hostname of the
+  instance zone, so the console's own zone can stay in another Cloudflare account or at another DNS
+  provider. `npm run setup` creates the target record and fallback origin, the custom hostname with
+  delegated certificate validation, prints the three records for the other DNS and waits
+  (resumably); the control plane is attached by a route on the instance zone. The target label is
+  reserved like `www`. Default `{ via: 'zone' }` is unchanged. docs/deploy.md, "The console on a
+  custom hostname".
+- `@worca/create-platform`: the option, commented out, in the generated `worca.config.ts`.
+
+### Changed
+
+- The config refuses an `appOrigin` on the instance domain (D7) in every environment; before, only
+  `create-platform` checked it.
+
+### Docs
+
+- docs/deploy.md: Workers Routes: Edit is a zone permission of the deploy token, not an account
+  one; Workers Scripts covers Durable Objects and Workflows.
+
 ## @worca/platform 1.0.0-rc.2, @worca/create-platform 1.0.0-rc.2
 
 - The repository moved to [worca-org/worca-platform](https://github.com/worca-org/worca-platform).
