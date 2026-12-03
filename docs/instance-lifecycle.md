@@ -183,8 +183,10 @@ D77; `src/control/instances/releases.ts` and `registry.ts`, run by the 5-minute 
   newer than the latest it becomes the latest and is offered to every older instance; a backport
   of an older line only becomes deployable. Audited `platform.release_enrolled`.
 - **By hand**: a superadmin can still publish any version (`PUT /worca-version`), with the same
-  image check; it becomes the latest even when older. Enrollment can be switched off in the
-  console. The local stack never enrolls (no images).
+  image check; it becomes the latest even when older. A release candidate (`x.y.z-rc.N`) published
+  by hand is recorded as a candidate only (D80): never the latest, pinned by hand in orgs with
+  release candidates on; refused (409 `release_out`) once its release is recorded. Enrollment can
+  be switched off in the console. The local stack never enrolls (no images).
 - **Withdrawn**: a superadmin withdraws a release with a reason. It stays recorded, so it is never
   enrolled again, but nothing is created, upgraded or downgraded to it (`isPublishedVersion`), and
   automatic updates skip it. When it was the latest, the newest release left becomes the latest

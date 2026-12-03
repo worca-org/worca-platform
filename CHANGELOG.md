@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Releases: a superadmin can publish a release candidate (`x.y.z-rc.N`) by hand, with the same
+  image check. It is recorded as a candidate only (never the latest, offered to nobody), so
+  deployments with automatic enrollment off, or with their own image builds (`images.worca`),
+  can pin instances to candidates too. The console names the deployment's own image instead of
+  `ghcr.io/worca-org/worca`.
+
 ## @worca/platform 1.0.0-rc.2, @worca/create-platform 1.0.0-rc.2
 
 - The repository moved to [worca-org/worca-platform](https://github.com/worca-org/worca-platform).
