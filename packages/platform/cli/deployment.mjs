@@ -27,7 +27,8 @@ export const localEnvs = (config) => Object.entries(config.environments).filter(
 
 /**
  * worca.resources.json: { cloudflare: { accountId, zoneId }, compute: { railwayWorkspaceId },
- * environments: { prod: { databaseId, controlKvId, hostsKvId } } }. Ids, not secrets: commit it.
+ * environments: { prod: { databaseId, controlKvId, hostsKvId, consoleHostname? } } }. Ids, not
+ * secrets: commit it. `consoleHostname` is the custom-hostname state of D81 (cli/console-hostname.mjs).
  */
 export function readResources(dir) {
   const file = join(dir, RESOURCES_FILE);
@@ -48,12 +49,18 @@ export function kvTitles(config, env) {
 
 export const hasBranding = (dir) => existsSync(join(dir, 'branding'));
 
-/** Routes of a remote environment: the app on its host, instances on the instance domain (D67). */
-function routes(envConfig) {
+/**
+ * Routes of a remote environment: the app on its host, instances on the instance domain (D67).
+ * The console is a Custom Domain on its own zone, or, with `console.via: 'custom-hostname'` (D81), a
+ * route on the instance zone for its hostname, a custom hostname of that zone. That pattern names
+ * the console's host, which is outside `*.<instanceDomain>`, so it never overlaps the gate's routes.
+ */
+export function routes(envConfig) {
   const app = new URL(envConfig.appOrigin).hostname;
   const d = envConfig.instanceDomain;
+  const viaHostname = envConfig.console?.via === 'custom-hostname';
   return {
-    control: [{ pattern: app, custom_domain: true }],
+    control: [viaHostname ? { pattern: `${app}/*`, zone_name: d } : { pattern: app, custom_domain: true }],
     gate: [
       { pattern: `*.${d}/*`, zone_name: d },
       { pattern: d, custom_domain: true },
