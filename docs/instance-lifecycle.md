@@ -454,6 +454,8 @@ the org's tenant admins on the instance page; nothing is set until they do, and 
 - **Alarm:** the gate object keeps an alarm set to 24 hours after the last visit. When it fires
   and the latest heartbeat says `suspendable`, it asks the control plane to suspend the instance.
   If not, it tries again an hour later (D27).
+- **Keep running (D81):** an instance with `keep_running` on is never suspended for lack of
+  visits; see [Keep running](#keep-running).
 - **Schedules:** before suspending, the gate object sets a second alarm 10 minutes before the
   next scheduled run, which wakes the instance the same way a visit does (D56).
 - **Suspending:** a Workflow stops the latest deployment of each service (worca, broker,
@@ -486,6 +488,37 @@ or 502 when unreachable), which tries again by itself every 20 s; other requests
 body or an open WebSocket. The limits are the gate vars `UPSTREAM_PAGE_TIMEOUT_SECONDS` and
 `UPSTREAM_TIMEOUT_SECONDS`. Suspended instances never reach this: the gate shows the starting
 page and wakes them without forwarding.
+
+### Keep running
+
+D81; `PUT /instances/:id/keep-running` in `src/control/instances/routes.ts`, `setKeepRunning` in
+`src/gate/gate-object.ts`. For event-driven instances that receive no visits (they poll an
+outside service and act on their own), which the idle suspend would otherwise put to sleep.
+
+- **Setting**: `instances.keep_running` (migration 0033), 0 for every instance, new and existing.
+  Tenant admins switch it on the instance page ("Keep running", under "How it runs"); members
+  see it read-only, platform staff in the instance detail (and the gate object's copy under the
+  gate state). Audited `instance.keep_running_set` with `{ enabled }` when it changes. No MFA.
+- **Where it acts**: the gate object keeps a copy. While it is on and the instance is running,
+  the object has no idle alarm and its alarm never asks for a suspend. `requestSuspend` in the
+  control plane also refuses an instance with the column on, so a gate object that holds a stale
+  copy still can't put it to sleep.
+- **Keeping the copy in step**: the route stores the column first, then calls
+  `GateRpc.setKeepRunning` (also when the value didn't change, so saving again repairs a missed
+  call); a failed call is logged, not returned. Every heartbeat forwards the stored value with
+  `suspendable` and `nextScheduledAt`, so the gate object catches up within a beat.
+- **Turned on while an idle alarm is pending**: the alarm is deleted. An alarm that fires anyway
+  (already due, or a stale copy) skips the idle check; the control plane would refuse it anyway.
+- **Turned off**: the idle clock restarts from the switch (`keepRunningAt` in the gate object):
+  an instance kept running for weeks gets a full idle period, not an immediate suspend.
+- **Suspended when turned on**: nothing wakes it. A visit or a scheduled run (D56, whose alarm
+  stays) wakes it as before; from then on it isn't suspended for being idle. The console says
+  "Asleep now: stays running from the next time it wakes."
+- **Stopped** (abuse, D47): stays stopped; the switch never starts an instance. After a lift it
+  stays running like any other instance with the switch on.
+- **Unchanged**: busy instances weren't suspended anyway; schedules, automatic updates (which
+  still wait for idle: no visits and nothing running), upgrades, rotation and deletion behave as
+  before. A deleting instance's switch is stored but not sent to the gate.
 
 ## Stop for abuse
 

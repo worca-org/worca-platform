@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Keep running: tenant admins can keep an instance from being suspended for lack of visits, for
+  event-driven instances that receive no visits (they poll another service and act on their own).
+  Off by default; switched on the instance page, audited, read-only for members and platform staff.
+  It starts nothing: a suspended instance stays asleep until it is next opened or a scheduled run
+  wakes it, a stopped one stays stopped. Migration `0033_keep_running.sql` (D81,
+  docs/instance-lifecycle.md "Keep running").
+
 ## @worca/platform 1.0.0-rc.2, @worca/create-platform 1.0.0-rc.2
 
 - The repository moved to [worca-org/worca-platform](https://github.com/worca-org/worca-platform).
