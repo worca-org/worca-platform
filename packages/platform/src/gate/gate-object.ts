@@ -1,8 +1,9 @@
 // The gate object: one Durable Object per instance (D43). Source of truth for the instance's
 // status as the gate sees it, its live gate sessions, its last visit, waking, and the alarm that
-// suspends it when idle (D27) or wakes it before a scheduled run (D56).
+// suspends it when idle (D27, unless the instance is kept running, D81) or wakes it before a
+// scheduled run (D56).
 import { DurableObject } from 'cloudflare:workers';
-import type { GateState, InstanceStatus, SessionFilter } from '../shared/contracts';
+import type { GateBeat, GateState, InstanceStatus, SessionFilter } from '../shared/contracts';
 import { alarmSettings } from './config';
 import { randomId } from './cookie';
 import type { Env } from './env';
@@ -31,11 +32,13 @@ interface Meta {
   nextScheduledAt: number | null; // unix seconds
   wakingSince: number | null; // unix ms
   recheckAt: number | null; // unix ms: not before this, after a declined or requested suspend
+  keepRunning: boolean; // D81: never idle-suspended
+  keepRunningAt: number | null; // unix ms: when keepRunning last changed (restarts the idle clock)
 }
 
 const EMPTY: Meta = {
   instanceId: null, status: 'unknown', statusAt: null, lastVisit: null, suspendable: null,
-  nextScheduledAt: null, wakingSince: null, recheckAt: null,
+  nextScheduledAt: null, wakingSince: null, recheckAt: null, keepRunning: false, keepRunningAt: null,
 };
 
 export class GateObject extends DurableObject<Env> {
@@ -134,12 +137,34 @@ export class GateObject extends DurableObject<Env> {
     await this.planAlarm();
   }
 
-  async heartbeat(instanceId: string, beat: { suspendable: boolean; nextScheduledAt: number | null }): Promise<void> {
+  async heartbeat(instanceId: string, beat: GateBeat): Promise<void> {
     this.remember(instanceId);
     const patch: Partial<Meta> = { suspendable: beat.suspendable, nextScheduledAt: beat.nextScheduledAt };
     if (this.meta.status === 'running') patch.wakingSince = null;
+    // D81: the beat carries the switch as stored, so a missed setKeepRunning is caught up here.
+    if (typeof beat.keepRunning === 'boolean') Object.assign(patch, this.keepRunningPatch(beat.keepRunning));
     this.save(patch);
     await this.planAlarm();
+  }
+
+  /**
+   * D81: "Keep running". On: no idle alarm and never a suspend request; a pending idle alarm is
+   * dropped (a scheduled-run alarm of a suspended instance stays). Off: the idle clock restarts
+   * now, so an instance kept running for weeks gets a full idle period before it may sleep. Never
+   * wakes or starts anything: a suspended instance keeps sleeping until a visit or a schedule
+   * wakes it, and then stays running.
+   */
+  async setKeepRunning(instanceId: string, on: boolean): Promise<void> {
+    this.remember(instanceId);
+    const patch = this.keepRunningPatch(on);
+    if (!Object.keys(patch).length) return;
+    this.save(patch);
+    await this.planAlarm();
+  }
+
+  private keepRunningPatch(on: boolean): Partial<Meta> {
+    if (this.meta.keepRunning === on) return {};
+    return { keepRunning: on, keepRunningAt: Date.now(), recheckAt: null };
   }
 
   /** Starts one wake however many visitors wait (instance-lifecycle.md, Waking). */
@@ -176,14 +201,18 @@ export class GateObject extends DurableObject<Env> {
       nextScheduledAt: m.nextScheduledAt,
       waking: m.wakingSince !== null,
       alarmAt: await this.ctx.storage.getAlarm(),
+      keepRunning: m.keepRunning,
     };
   }
 
-  // ---- alarms (D27, D56) --------------------------------------------------------------------
+  // ---- alarms (D27, D56, D81) ---------------------------------------------------------------
 
-  /** When the instance counts as idle: a day after the last visit or the last status change. */
+  /**
+   * When the instance counts as idle: a day after the last visit, the last status change or the
+   * last change of "Keep running" (D81).
+   */
   private idleAt(): number {
-    const base = Math.max(this.meta.lastVisit ?? 0, this.meta.statusAt ?? 0);
+    const base = Math.max(this.meta.lastVisit ?? 0, this.meta.statusAt ?? 0, this.meta.keepRunningAt ?? 0);
     return base + alarmSettings(this.env).idle * 1000;
   }
 
@@ -194,7 +223,7 @@ export class GateObject extends DurableObject<Env> {
 
   private desiredAlarm(): number | null {
     const m = this.meta;
-    if (m.status === 'running') return Math.max(this.idleAt(), m.recheckAt ?? 0);
+    if (m.status === 'running') return m.keepRunning ? null : Math.max(this.idleAt(), m.recheckAt ?? 0);
     if (m.status === 'suspended' && m.wakingSince === null) return this.scheduleWakeAt();
     return null;
   }
@@ -211,7 +240,7 @@ export class GateObject extends DurableObject<Env> {
     const instanceId = this.meta.instanceId;
     const now = Date.now();
     try {
-      if (instanceId && this.meta.status === 'running' && now >= this.idleAt()) await this.idle(instanceId, now);
+      if (instanceId && this.meta.status === 'running' && !this.meta.keepRunning && now >= this.idleAt()) await this.idle(instanceId, now);
       const wakeAt = this.scheduleWakeAt();
       if (instanceId && this.meta.status === 'suspended' && wakeAt !== null && now >= wakeAt) {
         await this.startWake(instanceId, 'schedule');

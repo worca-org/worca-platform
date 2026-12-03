@@ -68,6 +68,19 @@ export interface GateState {
   nextScheduledAt: number | null; // unix seconds
   waking: boolean;
   alarmAt: number | null; // unix ms
+  /** D81: never idle-suspended; the control plane's `instances.keep_running` as last sent. */
+  keepRunning: boolean;
+}
+
+/**
+ * What the control plane forwards to the gate object with every heartbeat (D27, D56, D81).
+ * `keepRunning` is the instance's switch as stored then, so a gate object that missed a
+ * `setKeepRunning` catches up within a beat; absent from an older control plane: left as it is.
+ */
+export interface GateBeat {
+  suspendable: boolean;
+  nextScheduledAt: number | null;
+  keepRunning?: boolean;
 }
 
 export type SessionFilter = { userId: string } | { cpSessionId: string } | { all: true };
@@ -107,7 +120,12 @@ export interface GateRpcApi {
    */
   setStatus(instanceId: string, status: InstanceStatus, onlyFrom?: InstanceStatus[]): Promise<void>;
   dropSessions(instanceId: string, filter: SessionFilter): Promise<number>;
-  heartbeat(instanceId: string, beat: { suspendable: boolean; nextScheduledAt: number | null }): Promise<void>;
+  heartbeat(instanceId: string, beat: GateBeat): Promise<void>;
+  /**
+   * D81: the instance's "Keep running" switch. On: the gate object drops its idle alarm and never
+   * asks to suspend; off: the idle clock starts again from now. Wakes and starts nothing.
+   */
+  setKeepRunning(instanceId: string, on: boolean): Promise<void>;
   /** Deletes the gate object's storage (instance deletion, step 4). */
   destroy(instanceId: string): Promise<void>;
   getState(instanceId: string): Promise<GateState>;

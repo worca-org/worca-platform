@@ -128,6 +128,7 @@ const RenameSchema = z.object({ name: NameSchema });
 const TeamsSchema = z.object({ teamIds: TeamIdsSchema });
 const UpgradeSchema = z.object({ version: z.string().min(1).max(64).optional() });
 const AutoUpdateSchema = z.object({ mode: z.enum(AUTO_UPDATE_MODES) });
+const KeepRunningSchema = z.object({ enabled: z.boolean() });
 const RemoteAccessSchema = z.object({ terminal: z.boolean(), actions: z.boolean() }).strict();
 const SizeSchema = z.object({ size: z.string().min(1).max(40) }).strict();
 // D73: entries are checked one by one after parsing (normalizePolicy), so a bad one is named.
@@ -268,6 +269,8 @@ async function view(env: Env, row: InstanceRow, extras: Extras) {
     // D26 as amended, D75: 'micro' installs x.y.Z releases while idle, 'minor' also x.Y.0 (auto-update.ts).
     autoUpdate: autoUpdateModeOf(row),
     autoUpdateFailedVersion: row.auto_update_failed_version ?? null,
+    // D81: never suspended for lack of visits (for instances that work on their own).
+    keepRunning: !!row.keep_running,
     // D72: terminal and actions in worca, off unless a tenant admin turned them on. `pending`: saved
     // but not yet applied (applies on the next start, or the reconfigure failed).
     remoteAccess: { terminal: !!row.terminal_remote, actions: !!row.actions_remote, pending: !!row.remote_pending },
@@ -577,6 +580,38 @@ instancesApp.put('/:orgId/instances/:id/auto-update', admin, async (c) => {
     });
   }
   return c.json({ ok: true, autoUpdate: mode });
+});
+
+/**
+ * D81: "Keep running". On, the instance is never suspended for lack of visits (D27), for instances
+ * that work on their own and receive none. It starts nothing: a suspended instance sleeps until its
+ * next wake and then stays running, a stopped one stays stopped. Stored first (requestSuspend reads
+ * the column), then told to the gate object; should that call fail, the next heartbeat carries it.
+ * No MFA: it changes no access, only how long compute runs.
+ */
+instancesApp.put('/:orgId/instances/:id/keep-running', admin, async (c) => {
+  const orgId = c.req.param('orgId');
+  const actorId = userId(c);
+  const row = await loadOwned(c.env, orgId, c.req.param('id'));
+  const { enabled } = await body(c, KeepRunningSchema);
+  if (enabled !== !!row.keep_running) {
+    const res = await c.env.DB.prepare(`UPDATE instances SET keep_running = ?, updated_at = ? WHERE id = ? AND keep_running = ?`)
+      .bind(enabled ? 1 : 0, Date.now(), row.id, row.keep_running ? 1 : 0)
+      .run();
+    if (res.meta.changes) {
+      await auditOrgSafe(c.env, orgId, {
+        actorId, actorScope: 'tenant', action: 'instance.keep_running_set', targetType: 'instance', targetId: row.id,
+        details: { enabled },
+      });
+    }
+  }
+  if (row.status !== 'deleting') {
+    // Sent even when unchanged, so saving again repairs a gate object that missed the change.
+    await gate(c.env)
+      .setKeepRunning(row.id, enabled)
+      .catch((err: unknown) => console.error(JSON.stringify({ at: 'instances.keep_running.gate', instanceId: row.id, message: String(err) })));
+  }
+  return c.json({ ok: true, keepRunning: enabled });
 });
 
 /**

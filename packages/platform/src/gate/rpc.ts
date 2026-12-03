@@ -1,6 +1,6 @@
 // GateRpc: what the control plane calls over its service binding (contracts.ts GateRpcApi).
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import type { GateRpcApi, GateState, HostEntry, InstanceStatus, SessionFilter } from '../shared/contracts';
+import type { GateBeat, GateRpcApi, GateState, HostEntry, InstanceStatus, SessionFilter } from '../shared/contracts';
 import { gateStub } from './config';
 import type { Env } from './env';
 
@@ -21,8 +21,12 @@ export class GateRpc extends WorkerEntrypoint<Env> implements GateRpcApi {
     return gateStub(this.env, instanceId).dropSessions(filter);
   }
 
-  async heartbeat(instanceId: string, beat: { suspendable: boolean; nextScheduledAt: number | null }): Promise<void> {
+  async heartbeat(instanceId: string, beat: GateBeat): Promise<void> {
     await gateStub(this.env, instanceId).heartbeat(instanceId, beat);
+  }
+
+  async setKeepRunning(instanceId: string, on: boolean): Promise<void> {
+    await gateStub(this.env, instanceId).setKeepRunning(instanceId, on);
   }
 
   async destroy(instanceId: string): Promise<void> {
