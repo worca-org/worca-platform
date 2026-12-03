@@ -3,7 +3,7 @@
 // API: src/control/tenancy/{routes,policy-routes,domains,sso-routes}.ts, docs/internal-apis.md.
 import {
   $, $$, api, ApiError, busy, closeModal, copyText, dateShort, dateTime, errorText, html, icon, loadMe, openModal, p,
-  plural, protectedAction, relTime, setHtml, SIGN_IN_METHOD, toast, fieldError, clearFieldErrors, alertBox, showAlert, watchOp, features,
+  plural, protectedAction, relTime, setHtml, SIGN_IN_METHOD, toast, fieldError, clearFieldErrors, alertBox, showAlert, watchOp, features, brand,
 } from '../core.mjs';
 import { repaintContext } from '../shell.mjs';
 import { bindEditor, editorMarkup, EGRESS_NOTE, MODE_LABEL, readEditor, samePolicy, showEgressRefusal } from '../egress.mjs';
@@ -60,7 +60,7 @@ const DOMAIN_ERRORS = {
 const SSO_ERRORS = {
   domain_not_verified: 'That domain is not verified yet. Verify it first, then connect SSO.',
   provider_id_taken: 'That connection id is already in use. Pick another one, or leave it empty.',
-  sso_provider_limit: "You've reached the number of SSO connections you can add. Remove one first, or contact Worca support.",
+  sso_provider_limit: `You've reached the number of SSO connections you can add. Remove one first, or contact ${brand.product} support.`,
   idp_url_not_allowed: "One of the addresses isn't allowed. Use your identity provider's own public https addresses.",
   idp_url_off_issuer: 'Every endpoint must be on the same site as the issuer.',
   endpoints_required: 'Without discovery, enter the authorization, token and JWKS endpoints.',
@@ -72,7 +72,7 @@ const SSO_ERRORS = {
   invalid_certificate: "The signing certificate isn't a valid PEM certificate.",
   invalid_idp_config: 'Your identity provider settings were refused.',
   invalid_body: 'Some fields are not valid. Check the addresses and the required fields.',
-  provider_id_reserved: 'This connection was set up before connection ids were checked, so only Worca support can remove it. Contact support.',
+  provider_id_reserved: `This connection was set up before connection ids were checked, so only ${brand.product} support can remove it. Contact support.`,
   not_found: 'This connection no longer exists.',
 };
 const DISCOVERY_REASON = {
@@ -661,7 +661,7 @@ function namer(members, instances, teams) {
     inst: (id) => (inst.get(id) ? `the instance ${inst.get(id)}` : 'an instance'),
     team: (id) => team.get(id) || 'a team',
     cap: (s) => s.charAt(0).toUpperCase() + s.slice(1),
-    actor: (e) => (e.actorId && user.get(e.actorId)) || (e.actorScope === 'platform' ? (e.actorId ? 'Worca staff' : 'Worca') : e.actorScope === 'system' || !e.actorId ? 'System' : 'A former member'),
+    actor: (e) => (e.actorId && user.get(e.actorId)) || (e.actorScope === 'platform' ? (e.actorId ? `${brand.product} staff` : brand.product) : e.actorScope === 'system' || !e.actorId ? 'System' : 'A former member'),
   };
 }
 function describe(e, n) {
@@ -826,7 +826,7 @@ async function renderSettings(ctx) {
       <form class="stack" id="name-form" novalidate>
         <div class="field"><label for="o-name">Org name</label><input class="inp" id="o-name" maxlength="100" autocomplete="off" value="${org.name || ''}"></div>
         <dl class="kv">
-          ${features.tiers ? html`<dt>Plan</dt><dd>${t ? html`<b>${t.name || t.id}</b> · up to ${plural(t.instances, 'instance')} and ${plural(t.members, 'member')} · each instance ${t.vcpu} vCPU, ${mb(t.memoryMb)} memory, ${t.volumeGb} GB storage<div class="hint">Plans are changed by Worca support for now.</div>` : '—'}</dd>` : ''}
+          ${features.tiers ? html`<dt>Plan</dt><dd>${t ? html`<b>${t.name || t.id}</b> · up to ${plural(t.instances, 'instance')} and ${plural(t.members, 'member')} · each instance ${t.vcpu} vCPU, ${mb(t.memoryMb)} memory, ${t.volumeGb} GB storage<div class="hint">Plans are changed by ${brand.product} support for now.</div>` : '—'}</dd>` : ''}
           <dt>Org id</dt><dd class="mono">${org.id}</dd>
           <dt>Created</dt><dd>${org.createdAt ? dateTime(org.createdAt) : '—'}</dd>
         </dl>
@@ -942,7 +942,7 @@ function keyCard(k, who, orgName) {
       <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${r.total}" aria-valuenow="${r.done}" aria-label="Re-encryption progress"><i data-pct="${pct}"></i></div>
       ${r.failed ? html`<div class="banner amber">${icon('alert')}<div class="grow">${plural(r.failed, 'row')} couldn't be re-encrypted yet; they are retried.</div></div>` : html`<span class="hint">Everything stays available meanwhile.</span>`}</div>`;
   } else if (r.status === 'incomplete') {
-    status = html`<div class="banner amber">${icon('alert')}<div class="grow"><b>Re-encryption didn't finish.</b> ${r.done} of ${r.total} done${r.failed ? html`, ${plural(r.failed, 'row')} failed` : ''}. The older key versions are kept, so nothing is lost. Contact Worca support if this stays.${r.error ? html`<div class="muted oa-small">${r.error}</div>` : ''}</div></div>`;
+    status = html`<div class="banner amber">${icon('alert')}<div class="grow"><b>Re-encryption didn't finish.</b> ${r.done} of ${r.total} done${r.failed ? html`, ${plural(r.failed, 'row')} failed` : ''}. The older key versions are kept, so nothing is lost. Contact ${brand.product} support if this stays.${r.error ? html`<div class="muted oa-small">${r.error}</div>` : ''}</div></div>`;
   } else if (r.status === 'done') {
     status = html`<div class="flex oa-small"><span class="g green">${icon('check')}</span><span class="ink2">All data uses the current key${r.failed ? html` · ${plural(r.failed, 'row')} failed` : ''}.</span></div>`;
   } else status = '';

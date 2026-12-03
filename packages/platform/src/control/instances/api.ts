@@ -524,7 +524,7 @@ export async function stopForAbuse(
   await notifyOrgAdmins(
     env,
     row.org_id,
-    'Your Worca instance was stopped',
+    `Your ${siteOf(env).productName} instance was stopped`,
     `The instance ${instanceUrl(env, hostFor(env, row.slug))} was stopped by the platform for abuse.\n\nReason: ${opts.reason}${abuseContact(siteOf(env))}`,
   );
 }

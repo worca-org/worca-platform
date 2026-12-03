@@ -117,7 +117,10 @@ export interface PageOpts {
   turnstileSiteKey?: string;
   /** Extra class on the card (e.g. 'center' for message pages). */
   cardClass?: string;
-  /** The deployment: the footer's "What is this?" link, the website scripts point people to. */
+  /**
+   * The deployment: the footer's "What is this?" link; the product name and the website reach the
+   * page scripts as the body's data-product / data-website.
+   */
   site: Site;
 }
 
@@ -143,7 +146,7 @@ export function pageDocument(title: string, body: string, opts: PageOpts): strin
 <link rel="stylesheet" href="${THEME_CSS_PATH}">
 ${scripts}
 </head>
-<body class="sp"${website ? ` data-website="${esc(website)}"` : ''}>
+<body class="sp" data-product="${esc(opts.site.productName)}"${website ? ` data-website="${esc(website)}"` : ''}>
 <main class="sp-main">
 <a class="sp-brand" href="/" aria-label="${esc(opts.site.productName)} home"><span class="logo" aria-hidden="true"></span></a>
 <section class="card sp-card${opts.cardClass ? ` ${opts.cardClass}` : ''}">
@@ -208,7 +211,7 @@ export function signInPage(o: SignInPageOpts): string {
     ? `<div class="banner amber" id="policy-note">${icon('shield')}<div class="grow"><b>Sign in again to open this instance.</b> It only accepts ${esc(orList(methods))}.</div></div>`
     : '';
   const body = `<div class="sp-head">
-<h1>Sign in to Worca</h1>
+<h1>Sign in to ${esc(o.site.productName)}</h1>
 <p class="sp-lead">With your email, a passkey or your company account. New here? The same steps create your account.</p>
 </div>
 ${policy}
@@ -256,7 +259,7 @@ export function messagePage(title: string, text: string, link: { href: string; l
 }
 
 export function signOutPage(site: Site): string {
-  const body = `${glyph('logout', 'slate')}<h1>Sign out of Worca?</h1>
+  const body = `${glyph('logout', 'slate')}<h1>Sign out of ${esc(site.productName)}?</h1>
 <p class="sp-lead">This ends your session in this browser. Instances you opened sign you out too.</p>
 <form method="post" action="/sign-out" class="sp-actions"><a class="btn" href="/">Cancel</a><button type="submit" class="btn primary">Sign out</button></form>`;
   return pageDocument('Sign out', body, { cardClass: 'center', site });
@@ -265,7 +268,7 @@ export function signOutPage(site: Site): string {
 export function invitePage(o: { invitationId: string; orgName: string; inviterEmail?: string; site: Site }): string {
   const from = o.inviterEmail ? ` from <b>${esc(o.inviterEmail)}</b>` : '';
   const body = `${glyph('users', 'violet')}<h1>Join ${esc(o.orgName)}</h1>
-<p class="sp-lead">You have an invitation${from} to join <strong>${esc(o.orgName)}</strong> on Worca. Its admins decide which instances you can open.</p>
+<p class="sp-lead">You have an invitation${from} to join <strong>${esc(o.orgName)}</strong> on ${esc(o.site.productName)}. Its admins decide which instances you can open.</p>
 <form method="post" action="/invite/${encodeURIComponent(o.invitationId)}" class="sp-actions"><a class="btn" href="/">Not now</a><button type="submit" class="btn primary">Accept invitation</button></form>`;
   return pageDocument('Invitation', body, { cardClass: 'center', site: o.site });
 }

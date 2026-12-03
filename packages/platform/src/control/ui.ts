@@ -45,6 +45,7 @@ export function brandShell(html: string, site: Site, features: readonly string[]
   const attrs: Record<string, string | null> = {
     product: site.productName,
     service: site.serviceName,
+    hosted: site.hostedName,
     operator: site.operatorName,
     website: websiteHost(site),
     'abuse-email': site.abuseEmail,

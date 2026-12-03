@@ -656,13 +656,17 @@ export const state = { me: null, orgId: null };
 
 /**
  * This deployment's names, from the shell's <body data-…> (src/control/ui.ts brandShell): the
- * product, the hosted service, the operator, the website host, abuse contacts, the instance domain.
+ * product, the hosted service (as a footer names it, and inside a sentence), the operator, the website host, abuse contacts, the instance domain.
  * Missing ones are null, so text that needs them is left out rather than naming another deployment.
  */
+/** The text with its first letter upper-cased ("hosted Worca" → "Hosted Worca"). */
+export const upperFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const brandData = typeof document !== 'undefined' && document.body ? document.body.dataset : {};
 export const brand = Object.freeze({
   product: brandData.product || 'Worca',
   service: brandData.service || `${brandData.product || 'Worca'} hosted`,
+  /** The hosted service inside a sentence ("access to hosted Worca"); upperFirst() at a sentence's start. */
+  hosted: brandData.hosted || `hosted ${brandData.product || 'Worca'}`,
   operator: brandData.operator || null,
   website: brandData.website || null,
   abuseEmail: brandData.abuseEmail || null,

@@ -7,7 +7,7 @@
 import {
   api, html, icon, p, busy, toast, navigate, initials, plural, relTime, dateShort, dateTime, errorText,
   openModal, closeModal, copyText, protectedAction, hasRole, setHtml, state, ApiError, SIGN_IN_METHOD, $, $$,
-  fieldError, clearFieldErrors, alertBox, showAlert, features,
+  fieldError, clearFieldErrors, alertBox, showAlert, features, brand,
 } from '../core.mjs';
 
 // ---- roles and capabilities (src/control/tenancy/roles.ts) ------------------------------------
@@ -639,7 +639,7 @@ async function renderRoles(ctx) {
   $('#grant', ctx.el).addEventListener('click', () => {
     const m = openModal(html`<h2>Add staff</h2>
       <form class="form" id="g-form" novalidate>
-        <div class="field"><label for="g-mail">Their Worca account's email</label><input class="inp" id="g-mail" type="email" autocomplete="off" spellcheck="false" required placeholder="name@example.com">
+        <div class="field"><label for="g-mail">Their ${brand.product} account's email</label><input class="inp" id="g-mail" type="email" autocomplete="off" spellcheck="false" required placeholder="name@example.com">
           <span class="hint">They need an account first, and a passkey to open the console.</span></div>
         <fieldset class="field pp-fieldset"><legend class="pp-legend">Role</legend><div class="checks">${['support', 'admin', 'superadmin'].map((r) => html`<label class="check"><input type="radio" name="g-role" value="${r}" ${r === 'support' ? 'checked' : ''}><span class="t"><b>${ROLE_LABEL[r]}</b><span>${ROLE_DESC[r]}</span></span></label>`)}</div></fieldset>
         ${alertBox('g-err')}

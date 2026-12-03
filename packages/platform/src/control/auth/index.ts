@@ -22,7 +22,7 @@ import {
   ssoVouches,
   type SsoProviderFacts,
 } from './registration';
-import { siteOf } from '../../shared/site';
+import { productNameOf, siteOf } from '../../shared/site';
 
 // ---- Tenant roles (D18): every tenant admin is an owner; tenant users only read. -----------
 
@@ -242,7 +242,7 @@ function socialProviders(env: Env): BetterAuthOptions['socialProviders'] {
 export function buildAuthOptions(env: Env, database: BetterAuthOptions['database']) {
   const origin = new URL(env.APP_ORIGIN).origin;
   return {
-    appName: 'Worca',
+    appName: productNameOf(env),
     database,
     secret: env.BETTER_AUTH_SECRET,
     baseURL: origin,
@@ -393,7 +393,7 @@ export function buildAuthOptions(env: Env, database: BetterAuthOptions['database
           await sendEmail(env, { to: email, ...signInCodeEmail(otp, siteOf(env)) });
         },
       }),
-      passkey({ rpID: new URL(origin).hostname, rpName: 'Worca', origin }),
+      passkey({ rpID: new URL(origin).hostname, rpName: productNameOf(env), origin }),
       organization({
         ac,
         roles: tenantRoles,

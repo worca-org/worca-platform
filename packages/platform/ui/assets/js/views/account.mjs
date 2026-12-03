@@ -3,7 +3,7 @@
 // APIs: /api/me (tenancy/me-routes.ts), Better Auth's passkey and account routes (auth/routes.ts).
 import {
   api, html, icon, p, busy, toast, loadMe, plural, relTime, dateShort, dateTime, errorText, openModal, closeModal,
-  passkeyRegister, protectedAction, ApiError, SIGN_IN_METHOD, $, $$, fieldError, features,
+  passkeyRegister, protectedAction, ApiError, SIGN_IN_METHOD, $, $$, fieldError, features, brand,
 } from '../core.mjs';
 import { repaintContext } from '../shell.mjs';
 
@@ -108,9 +108,9 @@ function confirmDialog({ title, body, action, danger = false }) {
 // ---- linked accounts ------------------------------------------------------------------------------
 
 const LINK_ERRORS = {
-  email_does_not_match: 'That account uses a different email address. Link an account with the same email as your Worca account.',
-  "email_doesn't_match": 'That account uses a different email address. Link an account with the same email as your Worca account.',
-  account_already_linked_to_different_user: 'That account is already linked to another Worca account.',
+  email_does_not_match: `That account uses a different email address. Link an account with the same email as your ${brand.product} account.`,
+  "email_doesn't_match": `That account uses a different email address. Link an account with the same email as your ${brand.product} account.`,
+  account_already_linked_to_different_user: `That account is already linked to another ${brand.product} account.`,
   email_not_verified: "That account's email address isn't verified with the provider, so it can't be linked.",
   unable_to_link_account: "The account couldn't be linked. Try again.",
   access_denied: 'Linking was cancelled.',
@@ -165,7 +165,7 @@ function newsletterCard(nl, email) {
       <div class="field"><span class="label" id="nl-rel">Release mail</span>
         <div class="checks" role="radiogroup" aria-labelledby="nl-rel">${NL_RELEASES.map(([v, label, sub]) =>
           html`<label class="check"><input type="radio" name="nl-releases" value="${v}" ${nl.releases === v ? 'checked' : ''}><span class="t"><b>${label}</b>${sub ? html`<span>${sub}</span>` : ''}</span></label>`)}</div></div>
-      <div class="checks"><label class="check"><input type="checkbox" id="nl-product" ${nl.product ? 'checked' : ''}><span class="t"><b>Product news</b><span>Now and then: what's new in Worca and Worca hosted</span></span></label></div>
+      <div class="checks"><label class="check"><input type="checkbox" id="nl-product" ${nl.product ? 'checked' : ''}><span class="t"><b>Product news</b><span>Now and then: what's new in ${brand.product} and ${brand.service}</span></span></label></div>
       <div class="acct-actions">
         ${nl.subscribed ? html`<button type="button" class="btn ghost" id="nl-off">Unsubscribe</button>` : ''}
         <button type="submit" class="btn primary" id="nl-save">${nl.subscribed ? 'Save' : 'Subscribe'}</button>
@@ -444,7 +444,7 @@ async function renderData(ctx) {
   const providers = (me.signIn.providers || []).map((x) => SIGN_IN_METHOD[x] || x);
   const orgs = me.orgs || [];
   ctx.set(html`<div class="page narrow acct">
-    ${head('Your data', 'What Worca holds about you, a copy to download, and deleting your account.', 'data')}
+    ${head('Your data', `What ${brand.product} holds about you, a copy to download, and deleting your account.`, 'data')}
     <section class="card" aria-labelledby="dt-h">
       <div class="card-head"><h2 id="dt-h">What we hold</h2></div>
       <dl class="kv">

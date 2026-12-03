@@ -16,6 +16,7 @@ import { STALE_AFTER_MS } from '../instances/crons';
 import { checkImage } from '../instances/registry';
 import { enrollRelease, MAX_SOAK_HOURS, releaseSettings, restoreRelease, setReleaseSettings, withdrawRelease } from '../instances/releases';
 import { hostFor, instanceUrl } from '../instances/api';
+import { productNameOf } from '../../shared/site';
 import { supportApp } from './support-routes';
 import { featureOn } from '../features';
 import { accessRequestsApp } from './access-requests-routes';
@@ -875,7 +876,7 @@ platformApp.post('/waitlist/:userId/approve', requireCap('waitlist.manage'), asy
   const { approveWaitlistedUser } = await import('../auth/index');
   if (!(await approveWaitlistedUser(c.env, userId))) fail(404, 'not_found');
   await auditPlatform(c.env, { actorId: me.id, actorRole: me.role, action: 'platform.waitlist_approved', targetType: 'user', targetId: userId });
-  await notifyUsers(c.env, [userId], 'Your Worca account is ready', `Your account has been approved. Sign in at ${c.env.APP_ORIGIN}/sign-in`);
+  await notifyUsers(c.env, [userId], `Your ${productNameOf(c.env)} account is ready`, `Your account has been approved. Sign in at ${c.env.APP_ORIGIN}/sign-in`);
   return c.json({ ok: true });
 });
 

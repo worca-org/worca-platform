@@ -6,6 +6,7 @@ import type { Env } from '../env';
 import { serviceHost } from '../providers';
 import type { EgressVariables } from '../providers/types';
 import { heartbeatUrl } from './api';
+import { productNameOf } from '../../shared/site';
 
 export const EGRESS_MODES = ['open', 'block', 'allow'] as const;
 export type EgressMode = (typeof EGRESS_MODES)[number];
@@ -42,9 +43,10 @@ export interface PlatformHost {
  * region*.v2.argotunnel.com, api.cloudflare.com) need to be listed here.
  */
 export function platformEgressHosts(env: Env): PlatformHost[] {
-  const hosts: PlatformHost[] = [{ host: new URL(env.APP_ORIGIN).hostname.toLowerCase(), why: 'Worca platform: heartbeats and sign-in keys' }];
+  const platform = `${productNameOf(env)} platform`;
+  const hosts: PlatformHost[] = [{ host: new URL(env.APP_ORIGIN).hostname.toLowerCase(), why: `${platform}: heartbeats and sign-in keys` }];
   const beat = new URL(heartbeatUrl(env)).hostname.toLowerCase();
-  if (beat !== hosts[0]!.host) hosts.push({ host: beat, why: 'Worca platform: heartbeats' }); // local development only
+  if (beat !== hosts[0]!.host) hosts.push({ host: beat, why: `${platform}: heartbeats` }); // local development only
   hosts.push({ host: serviceHost(env, 'broker'), why: "The instance's credential broker (private network)" });
   return hosts;
 }

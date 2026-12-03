@@ -95,12 +95,15 @@ export const platformConfigSchema = z
     branding: z
       .object({
         /**
-         * The product name in page titles, the logo's text alternative and mail; default "Worca"
-         * (the product being hosted). The logo, mark, favicon and colours come from the
+         * The product name in page titles and headings, the console, the logo's text alternative
+         * and mail; default "Worca" (the product being hosted). The logo, mark, favicon and colours come from the
          * deployment's branding/ folder (docs/branding.md).
          */
         productName: z.string().min(1).max(40).optional(),
-        /** The hosted service in page footers; default "<productName> hosted". */
+        /**
+         * The hosted service in page footers (default "<productName> hosted") and in the
+         * access-request and newsletter texts (default "hosted <productName>").
+         */
         serviceName: z.string().min(1).max(60).optional(),
         /** Pixel size the mail logo (branding/mail-logo-*.png) is shown at; default 148×44. */
         mailLogoSize: z.object({ width: z.number().int().min(16).max(600), height: z.number().int().min(16).max(200) }).strict().optional(),

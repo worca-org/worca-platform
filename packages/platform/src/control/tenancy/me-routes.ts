@@ -10,6 +10,7 @@ import { purgeUser } from './lifecycle';
 import { countSuperadmins, getPlatformRoles, requireSignedIn, soleAdminOrgIds } from './roles';
 import { actor, fail, field, isoNow, orgName, parseBody, userOwner, userProfile } from './util';
 import { meNewsletterApp } from '../newsletter/routes';
+import { productNameOf } from '../../shared/site';
 
 export const meApp = new Hono<AppContext>();
 
@@ -142,7 +143,7 @@ meApp.delete('/', requireSignedIn, async (c) => {
     orgId: null,
     action: 'account.delete',
     target: user.id,
-    summary: `Delete the Worca account ${profile.email}. Your memberships and profile are deleted immediately and permanently.`,
+    summary: `Delete the ${productNameOf(c.env)} account ${profile.email}. Your memberships and profile are deleted immediately and permanently.`,
   });
   return confirmationSent(c, started);
 });

@@ -80,13 +80,13 @@ export const unsubscribeHeaders = (links: NewsletterLinks): Record<string, strin
 export function confirmSubscriptionEmail(env: Env, o: { subscriberId: string; token: string; releases: ReleasePref; product: boolean }): MailContent {
   const site = siteOf(env);
   const url = `${env.APP_ORIGIN}/newsletter#c=${encodeURIComponent(o.token)}`;
-  const subject = 'Confirm your subscription to Worca news';
+  const subject = `Confirm your subscription to ${site.productName} news`;
   const what = choiceText(o.releases, o.product);
-  const text = `Confirm your subscription\n\nYou asked for ${what} from Worca. Confirm it by opening this link within 7 days:\n${url}\n\nIf you didn't ask for this, ignore this email: nothing is sent unless you confirm.\n`;
+  const text = `Confirm your subscription\n\nYou asked for ${what} from ${site.productName}. Confirm it by opening this link within 7 days:\n${url}\n\nIf you didn't ask for this, ignore this email: nothing is sent unless you confirm.\n`;
   const body =
     kicker('Newsletter', 'blue') +
     h1('Confirm your subscription') +
-    p(`You asked for ${esc(what)} from Worca.`) +
+    p(`You asked for ${esc(what)} from ${esc(site.productName)}.`) +
     btn(url, 'Confirm subscription') +
     fine("The link works for 7 days. If you didn't ask for this, ignore this email: nothing is sent unless you confirm.");
   return {
@@ -103,12 +103,13 @@ export function confirmSubscriptionEmail(env: Env, o: { subscriberId: string; to
 export function manageLinkEmail(env: Env, o: { subscriberId: string; token: string }): MailContent {
   const site = siteOf(env);
   const links = newsletterLinks(env, o.token);
-  const subject = 'Your Worca newsletter settings';
-  const text = `Your Worca newsletter settings\n\nChoose what Worca sends you, or unsubscribe:\n${links.manage}\n\nIf you didn't ask for this link, ignore this email.\n`;
+  const product = site.productName;
+  const subject = `Your ${product} newsletter settings`;
+  const text = `Your ${product} newsletter settings\n\nChoose what ${product} sends you, or unsubscribe:\n${links.manage}\n\nIf you didn't ask for this link, ignore this email.\n`;
   const body =
     kicker('Newsletter', 'blue') +
     h1('Your newsletter settings') +
-    p('Choose which release mail and news Worca sends you, or unsubscribe.') +
+    p(`Choose which release mail and news ${esc(product)} sends you, or unsubscribe.`) +
     btn(links.manage, 'Manage preferences') +
     fine("If you didn't ask for this link, ignore this email. Nothing changes until you save.");
   return {

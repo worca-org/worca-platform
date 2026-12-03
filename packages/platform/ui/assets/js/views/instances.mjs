@@ -6,7 +6,7 @@ import {
   api, html, icon, p, busy, toast, navigate, plural, relTime, dateShort, dateTime, errorText, $, $$,
   glyph, statusPill, shownStatus, statusLine, STATUS, openModal, closeModal, copyText, protectedAction,
   ApiError, SIGN_IN_METHOD, isOrgAdmin, setHtml, COMPUTE_SERVICES, serviceSize, fieldError, clearFieldErrors, alertBox, showAlert, watchOp,
-  brand,
+  brand, upperFirst,
 } from '../core.mjs';
 import { bindEditor, editorMarkup, EGRESS_NOTE, policyDetails, policyLine, readEditor, samePolicy, showEgressRefusal } from '../egress.mjs';
 import { gitModal, gitRow } from '../git.mjs';
@@ -475,7 +475,7 @@ const create = {
           <div class="checks inst-methods" id="c-methods" hidden>${offered.map((m) => html`<label class="check"><input type="checkbox" name="method" value="${m}"><span class="t"><b>${SIGN_IN_METHOD[m] || m}</b></span></label>`)}</div>
           <span class="hint" id="c-pol-hint">An instance can only be stricter than the org.</span></fieldset>
         ${full
-          ? html`<div class="banner amber" id="c-limit">${icon('alert')}<div class="grow"><b>Your plan is full.</b> It includes ${plural(limit, 'instance')} and ${total === 1 ? 'it is' : 'all are'} in use. Delete one, or ask Worca support for a larger plan.</div></div>`
+          ? html`<div class="banner amber" id="c-limit">${icon('alert')}<div class="grow"><b>Your plan is full.</b> It includes ${plural(limit, 'instance')} and ${total === 1 ? 'it is' : 'all are'} in use. Delete one, or ask ${brand.product} support for a larger plan.</div></div>`
           : html`<div class="banner blue" id="c-limit">${icon('info')}<div class="grow">${limit === null ? html`This will be instance <b>${total + 1}</b>.` : html`Your plan includes ${plural(limit, 'instance')}. This will be <b>${total + 1} of ${limit}</b>.`}</div></div>`}
         <div class="banner red" id="c-err" role="alert" hidden>${icon('err')}<div class="grow" id="c-err-text"></div></div>
         <div class="flex inst-form-acts"><a class="btn" href="${orgBase(orgId) + '/instances'}">Cancel</a><button class="btn primary" type="submit" id="c-go" ${full ? 'disabled' : ''}>Create instance</button></div>
@@ -529,7 +529,7 @@ const create = {
           if (err.code === 'size_not_allowed') return void fieldError($$('input[name=size]', form), "Your plan doesn't include this size any more. Reload the page to see the sizes it includes.");
           if (err.code === 'tier_limit') {
             $('#c-go', form).disabled = true;
-            return showErr('Your plan has no room for another instance. Delete one, or ask Worca support for a larger plan.');
+            return showErr(`Your plan has no room for another instance. Delete one, or ask ${brand.product} support for a larger plan.`);
           }
           throw err;
         }
@@ -585,7 +585,7 @@ function banners(inst, admin) {
     out.push(html`<div class="banner amber" id="inst-withdrawn">${icon('alert')}<div class="grow"><b>Worca ${inst.version} was withdrawn by the platform.</b> ${inst.versionWithdrawn.reason ? html`Reason: ${inst.versionWithdrawn.reason} ` : ''}This instance keeps running as before.${to ? html` We recommend moving it to ${to}; that restarts it for about a minute.` : ''}${admin ? '' : ' Your org admins can change its version.'}</div>${admin && canChangeVersion(inst) ? html`<button class="btn sm" id="withdrawn-move">${to ? `Move to ${to}` : 'Change version'}</button>` : ''}</div>`);
   }
   if (inst.status === 'stopped') {
-    out.push(html`<div class="banner inst-red" id="inst-stopped">${icon('stop')}<div class="grow"><b>Stopped by the platform.</b> ${inst.stoppedReason ? html`Reason: ${inst.stoppedReason}. ` : ''}Nobody can open it until Worca support lifts the stop.${abuseContact()}${admin ? ' You can still delete it.' : ''}</div></div>`);
+    out.push(html`<div class="banner inst-red" id="inst-stopped">${icon('stop')}<div class="grow"><b>Stopped by the platform.</b> ${inst.stoppedReason ? html`Reason: ${inst.stoppedReason}. ` : ''}Nobody can open it until ${brand.product} support lifts the stop.${abuseContact()}${admin ? ' You can still delete it.' : ''}</div></div>`);
   }
   if (inst.error && (inst.status === 'creating' || inst.op?.status === 'failed')) {
     out.push(html`<div class="banner inst-red" id="inst-error">${icon('alert')}<div class="grow"><b>${errorLine(inst.error, inst.errorReason, inst.errorSource)}</b>${inst.status === 'creating' && admin ? (inst.errorReason === 'provider_limit' ? ' Delete it and create it again later.' : ' Delete it and create it again.') : ''}</div></div>`);
@@ -943,7 +943,7 @@ const detail = {
         <fieldset class="field inst-fieldset"><legend class="pc-sr">Size</legend><div class="checks" id="sz-options">
           ${options.map((s) => html`<label class="check"><input type="radio" name="sz" value="${s.id}" ${s.id === cur.id ? 'checked' : ''}><span class="t"><b>${s.name}${s.id === cur.id ? html` <span class="muted">current</span>` : ''}</b><span>${sizeFacts(s)}${allowed.some((a) => a.id === s.id) ? '' : ' · no longer in your plan'}</span></span></label>`)}
         </div></fieldset>
-        ${allowed.length <= 1 ? html`<p class="hint" id="sz-plan">Your plan includes one size. Ask Worca support for a larger plan.</p>` : ''}
+        ${allowed.length <= 1 ? html`<p class="hint" id="sz-plan">Your plan includes one size. Ask ${brand.product} support for a larger plan.</p>` : ''}
         <div class="banner blue">${icon('info')}<div class="grow">${running ? 'Saving restarts Worca: active runs pause and resume.' : 'It applies when the instance next starts.'}</div></div>
         ${alertBox('sz-err')}
         <div class="acts"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="sz-go" disabled>${running ? 'Save and restart Worca' : 'Save'}</button></div>`);
@@ -986,7 +986,7 @@ const detail = {
       const running = inst.status === 'running';
       const m = openModal(html`<h2>Remote access in Worca</h2>
         <div id="ra-pick">
-          <p>Hosted Worca turns these off. Turn one on only if everyone who can open ${nameOf(inst)} should have it.</p>
+          <p>${upperFirst(brand.hosted)} turns these off. Turn one on only if everyone who can open ${nameOf(inst)} should have it.</p>
           <div class="rows">
             <label class="row" for="ra-terminal">${icon('laptop')}<div class="t"><b>Terminal</b><span>A shell in the browser, in the Worca container</span></div>
               <div class="r"><span class="switch"><input type="checkbox" id="ra-terminal" ${ra.terminal ? 'checked' : ''}><i></i></span></div></label>

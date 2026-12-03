@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Changed
+
+- The product name everywhere a deployment shows it: mail subjects and bodies (sign-in code,
+  passkey, invitation, confirmations, sign-in reset, instance notices, access requests,
+  newsletter), the sign-in, sign-out, invitation, link-invalid and confirmation pages, the gate's
+  pages and the console's texts about the platform ("… support", "your … account") now say
+  `branding.productName`, and the access-request texts `branding.serviceName`. Unset, they keep
+  today's wording ("Worca", "hosted Worca"). Texts about the Worca software running in an
+  instance (its versions, restarts, data) still say Worca (docs/branding.md).
+- The passkey relying-party name and the auth `appName` are `branding.productName`.
+
+### Added
+
+- `Site.hostedName` (`siteOf`) and `brand.hosted` in the console: the hosted service inside a
+  sentence, `serviceName` if set, else "hosted <productName>"; the shell carries it as
+  `data-hosted`, server-rendered pages carry `data-product` for their scripts.
+
 ## @worca/platform 1.0.0-rc.2, @worca/create-platform 1.0.0-rc.2
 
 - The repository moved to [worca-org/worca-platform](https://github.com/worca-org/worca-platform).

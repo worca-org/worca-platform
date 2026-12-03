@@ -8,8 +8,8 @@ use Worca's logo, and leave out the operator's lines and links.
 
 ```ts
 branding: {
-  productName: 'Worca',               // page titles, the logo's text alternative, mail logo alt
-  serviceName: 'Worca hosted',        // page footers ("Worca hosted · What is this?"); default "<productName> hosted"
+  productName: 'Worca',               // page titles, headings, mail subjects and text, the logo's text alternative
+  serviceName: 'Worca hosted',        // page footers ("Worca hosted · What is this?"), access requests; default "<productName> hosted"
   operatorName: 'Example Hosting Ltd', // mail footers name it as the sender
   websiteUrl: 'https://example.com',
   aboutUrl: 'https://example.com/hosted/', // "What is this?"; default: websiteUrl, else the app
@@ -26,6 +26,25 @@ They reach both Workers as wrangler `vars` (`PRODUCT_NAME`, `SERVICE_NAME`, `OPE
 `siteOf(env)` (`src/shared/site.ts`). The console reads them from `data-` attributes the control
 Worker puts on the shell's `<body>` (`src/control/ui.ts` `brandShell`, `ui/assets/js/core.mjs`
 `brand`), so nothing in `ui/` names a deployment's hosts or addresses.
+
+### Where the names appear
+
+`productName` replaces "Worca" wherever the text means the platform a person uses: mail subjects
+and bodies ("Your Worca sign-in code", "your Worca account", "contact Worca support", instance
+notices such as "Your Worca instance Main is ready"), the sign-in, sign-out, invitation and
+confirmation pages ("Sign in to Worca", "Back to Worca"), the gate's pages ("Open Worca", "Your
+Worca account stays signed in"), the console's texts about support, staff and accounts, the
+passkey prompt's relying-party name, and the platform hosts in an instance's outbound network
+list. The access-request and newsletter texts name the service: "hosted Worca" becomes
+`serviceName` when it is set, else "hosted <productName>" (`Site.hostedName`, `brand.hosted` in
+the console).
+
+Text about the Worca software that runs inside each instance keeps the name, because the instance
+runs Worca whatever the deployment is called: versions ("Worca 1.15.0", "Worca versions", release
+mail and its subjects), what the software does ("Starting Worca", "Waiting for Worca to report
+in", "Worca restarts now", "how Worca stores its data", "Remote access in Worca", git and outbound
+network settings that Worca applies), the `Worca` service in compute sizes, and the image, package
+and licence names.
 
 ## Logo, mark, favicon, mail logo, colours: `branding/`
 
@@ -68,9 +87,7 @@ Keep it small: it is part of every gate page. Without it the gate shows Worca's.
 ## Not covered yet
 
 Mail colours are fixed in `src/control/auth/mail-layout.ts`, and the gate pages' colours in
-`src/gate/pages.ts`; `theme.css` changes the console and the server-rendered pages only. Text that
-names "Worca support" or "hosted Worca" in the console and in mail is written for the product as a
-hosted service and isn't configurable yet.
+`src/gate/pages.ts`; `theme.css` changes the console and the server-rendered pages only.
 
 ## The Worca name and logo
 

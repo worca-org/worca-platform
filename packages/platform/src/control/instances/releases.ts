@@ -16,6 +16,7 @@ import { decryptDisplayName, hostFor, instanceUrl, notifyOrgAdmins, type Instanc
 import { deps } from './deps';
 import { compareVersions, imageSources, isRc, isSemver, latestWorcaVersion, MIN_HOSTED_WORCA_VERSION, rcRunsHosted, releaseOf, runsHosted } from './images';
 import { checkImage, npmVersions } from './registry';
+import { productNameOf } from '../../shared/site';
 
 export const SETTING_AUTO_ENROLL = 'release_auto_enroll';
 export const SETTING_SOAK_HOURS = 'auto_update_soak_hours';
@@ -211,7 +212,7 @@ export function withdrawnMail(
   return {
     subject: `Worca ${version} was withdrawn: ${one ? `your instance ${instances[0]!.name} runs it` : `${instances.length} of your instances run it`}`,
     text:
-      `The Worca platform withdrew version ${version}.\n\nReason: ${reason}\n\n` +
+      `The ${productNameOf(env)} platform withdrew version ${version}.\n\nReason: ${reason}\n\n` +
       `${one ? 'This instance runs it' : 'These instances run it'} and keep${one ? 's' : ''} running as before:\n${list}\n\n` +
       `Nothing is changed for you. We recommend you ${move} from the instance page when it suits you; ` +
       `the upgrade restarts Worca for about a minute.\n\nAll instances of your organization: ${env.APP_ORIGIN}/o/${encodeURIComponent(orgId)}/instances`,
