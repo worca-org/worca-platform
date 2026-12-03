@@ -58,7 +58,7 @@ describe('idle alarm (D27)', () => {
   });
 });
 
-describe('keep running (D81)', () => {
+describe('keep running (D82)', () => {
   /** Pretends "Keep running" last changed `ago` seconds back. */
   async function switchedAgo(i: Instance, ago: number): Promise<void> {
     await runInDurableObject(stub(i), (o) => {

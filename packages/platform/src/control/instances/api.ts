@@ -61,7 +61,7 @@ export interface InstanceRow {
   git_pending: number; // 1 = not yet known to be applied at the compute provider
   git_broker_applied: string | null; // hash of the broker git variables its running deployment has (git-api.ts brokerGitHash)
   provider_settings?: string | null; // {"provider", "values"}: the instance's provider settings (0032)
-  keep_running: number; // migration 0033 (D81): 1 = never suspended for lack of visits
+  keep_running: number; // migration 0033 (D82): 1 = never suspended for lack of visits
 }
 
 /**

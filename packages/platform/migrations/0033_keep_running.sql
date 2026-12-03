@@ -1,4 +1,4 @@
--- Keep running (D81; docs/instance-lifecycle.md "Keep running").
+-- Keep running (D82; docs/instance-lifecycle.md "Keep running").
 --   keep_running  1: the instance is never suspended for lack of visits (D27 does not apply), for
 --                 instances that work on their own (poll an outside service, act on events) and
 --                 so receive no visits. Tenant admins switch it; 0 (off) for every instance, new

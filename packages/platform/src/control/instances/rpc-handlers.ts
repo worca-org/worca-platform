@@ -5,7 +5,7 @@ import { startOp } from './api';
 
 /**
  * Suspends only a running instance whose latest heartbeat says it may be suspended and that isn't
- * kept running (D81: checked here too, so a gate object with a stale copy of the switch can't
+ * kept running (D82: checked here too, so a gate object with a stale copy of the switch can't
  * suspend it).
  */
 export async function requestSuspend(env: Env, _ctx: ExecutionContext, instanceId: string): Promise<void> {

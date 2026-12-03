@@ -634,7 +634,7 @@ function autoUpdateRow(inst, admin) {
 }
 
 /**
- * Keep running (D81): never put to sleep for lack of visits, for instances that work on their own.
+ * Keep running (D82): never put to sleep for lack of visits, for instances that work on their own.
  * Tenant admins switch it (PUT …/keep-running); members see the state. It wakes nothing: an
  * instance asleep when it is turned on stays asleep until it is next opened or a run is due.
  */
@@ -950,7 +950,7 @@ const detail = {
       }
     }
 
-    /** D81: one switch, saved at once; the page then shows what the API stored. */
+    /** D82: one switch, saved at once; the page then shows what the API stored. */
     async function setKeepRunning(box) {
       box.disabled = true;
       try {

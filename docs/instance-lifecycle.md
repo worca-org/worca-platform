@@ -454,7 +454,7 @@ the org's tenant admins on the instance page; nothing is set until they do, and 
 - **Alarm:** the gate object keeps an alarm set to 24 hours after the last visit. When it fires
   and the latest heartbeat says `suspendable`, it asks the control plane to suspend the instance.
   If not, it tries again an hour later (D27).
-- **Keep running (D81):** an instance with `keep_running` on is never suspended for lack of
+- **Keep running (D82):** an instance with `keep_running` on is never suspended for lack of
   visits; see [Keep running](#keep-running).
 - **Schedules:** before suspending, the gate object sets a second alarm 10 minutes before the
   next scheduled run, which wakes the instance the same way a visit does (D56).
@@ -491,7 +491,7 @@ page and wakes them without forwarding.
 
 ### Keep running
 
-D81; `PUT /instances/:id/keep-running` in `src/control/instances/routes.ts`, `setKeepRunning` in
+D82; `PUT /instances/:id/keep-running` in `src/control/instances/routes.ts`, `setKeepRunning` in
 `src/gate/gate-object.ts`. For event-driven instances that receive no visits (they poll an
 outside service and act on their own), which the idle suspend would otherwise put to sleep.
 

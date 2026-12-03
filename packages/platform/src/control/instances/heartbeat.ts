@@ -77,7 +77,7 @@ export async function recordHeartbeat(
   // Workflow registered the hosts as the first beat arrived). Only that move: a stop,
   // suspension or deletion racing this beat must never be overridden back to running.
   else if (row.status === 'running') await gate(env).setStatus(row.id, 'running', ['creating']);
-  // D81: the switch as stored rides along, so a gate object that missed a change catches up.
+  // D82: the switch as stored rides along, so a gate object that missed a change catches up.
   const keepRunning = row.keep_running === undefined ? {} : { keepRunning: !!row.keep_running };
   await gate(env).heartbeat(row.id, { suspendable: beat.suspendable, nextScheduledAt: beat.nextScheduledAt, ...keepRunning });
   return { ignored: false, status: transitioned ? to : row.status, transitioned };

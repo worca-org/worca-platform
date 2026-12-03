@@ -1,5 +1,5 @@
 // (g) Idle suspend and wake (D27, D47, D48, D56; instance-lifecycle.md "Suspend and wake"), and
-// "Keep running" (D81).
+// "Keep running" (D82).
 // Needs E2E_FAST=1 for both `npm run dev` and the tests: IDLE_SECONDS=20, RECHECK_SECONDS=10,
 // SCHEDULE_WAKE_LEAD_SECONDS=30.
 import { describe, it, before } from 'node:test';
@@ -71,7 +71,7 @@ describe('idle suspend and wake', { skip }, () => {
   });
 });
 
-describe('keep running (D81)', { skip }, () => {
+describe('keep running (D82)', { skip }, () => {
   let fx;
   before(async () => {
     fx = await instanceFixture('keep');

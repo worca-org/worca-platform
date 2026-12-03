@@ -1,4 +1,4 @@
-// Keep running (D81): the tenant-admin switch, its audit, the gate call, the heartbeat that carries
+// Keep running (D82): the tenant-admin switch, its audit, the gate call, the heartbeat that carries
 // it, and requestSuspend refusing an instance kept running.
 import { createExecutionContext } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -86,7 +86,7 @@ describe('settings route', () => {
   });
 });
 
-describe('suspend (D27 with D81)', () => {
+describe('suspend (D27 with D82)', () => {
   it('requestSuspend never suspends an instance kept running, whatever the gate thinks', async () => {
     const o = await seedOrg();
     const kept = await seedInstance(o.orgId, { keep_running: 1 });

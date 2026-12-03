@@ -8,7 +8,7 @@
 | **Database** | D1, EU jurisdiction | Everything the control plane stores; tenant data encrypted (see [Security](security.md#application-level-encryption)) |
 | **Provisioner** | Cloudflare Workflows, started by the control plane | Creates, upgrades, suspends, wakes and deletes instances through the Railway and Cloudflare APIs |
 | **Gate** | Cloudflare Worker on the route `*.worca.run/*` | Checks access before any request reaches an instance, enforces browser isolation, attaches the identity token |
-| **Gate object** | One Durable Object per instance, EU jurisdiction | The instance's status, its live gate sessions, its last visit, waking it, and the idle alarm that suspends it (D43), unless it is kept running (D81) |
+| **Gate object** | One Durable Object per instance, EU jurisdiction | The instance's status, its live gate sessions, its last visit, waking it, and the idle alarm that suspends it (D43), unless it is kept running (D82) |
 | **Gate lookup** | KV, EU jurisdiction | Hostname → instance id, read by the gate when a request has no valid pass |
 | **Email** | Resend, sending from `worca.dev` | Sign-in codes, invites, destructive-action confirmations, upgrade and abuse notices |
 | **Instance** | One Railway project per instance, EU region | worca (`:4317`), credential broker (key page `:8081`, private `:8080`), cloudflared, data volume |

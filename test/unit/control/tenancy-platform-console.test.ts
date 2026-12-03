@@ -110,7 +110,7 @@ describe('instance detail (P6)', () => {
       compute: null, // not checked yet
       computeRef: { projectId: 'p1', environmentId: 'e1', services: { worca: { serviceId: 's1', deploymentId: 'd1' }, broker: { serviceId: 's2', deploymentId: null } } },
       edgeRef: { tunnelId: 't1', dnsRecordIds: ['r1', 'r2'] },
-      keepRunning: false, // D81
+      keepRunning: false, // D82
     });
     const list = await json<{ instances: { id: string; name: string }[] }>(call('GET', `/api/platform/instances?orgId=${orgId}`, as(support)));
     expect(list.instances).toEqual([expect.objectContaining({ id, name: 'Prod box' })]);

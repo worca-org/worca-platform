@@ -1,6 +1,6 @@
 // The gate object: one Durable Object per instance (D43). Source of truth for the instance's
 // status as the gate sees it, its live gate sessions, its last visit, waking, and the alarm that
-// suspends it when idle (D27, unless the instance is kept running, D81) or wakes it before a
+// suspends it when idle (D27, unless the instance is kept running, D82) or wakes it before a
 // scheduled run (D56).
 import { DurableObject } from 'cloudflare:workers';
 import type { GateBeat, GateState, InstanceStatus, SessionFilter } from '../shared/contracts';
@@ -32,7 +32,7 @@ interface Meta {
   nextScheduledAt: number | null; // unix seconds
   wakingSince: number | null; // unix ms
   recheckAt: number | null; // unix ms: not before this, after a declined or requested suspend
-  keepRunning: boolean; // D81: never idle-suspended
+  keepRunning: boolean; // D82: never idle-suspended
   keepRunningAt: number | null; // unix ms: when keepRunning last changed (restarts the idle clock)
 }
 
@@ -141,14 +141,14 @@ export class GateObject extends DurableObject<Env> {
     this.remember(instanceId);
     const patch: Partial<Meta> = { suspendable: beat.suspendable, nextScheduledAt: beat.nextScheduledAt };
     if (this.meta.status === 'running') patch.wakingSince = null;
-    // D81: the beat carries the switch as stored, so a missed setKeepRunning is caught up here.
+    // D82: the beat carries the switch as stored, so a missed setKeepRunning is caught up here.
     if (typeof beat.keepRunning === 'boolean') Object.assign(patch, this.keepRunningPatch(beat.keepRunning));
     this.save(patch);
     await this.planAlarm();
   }
 
   /**
-   * D81: "Keep running". On: no idle alarm and never a suspend request; a pending idle alarm is
+   * D82: "Keep running". On: no idle alarm and never a suspend request; a pending idle alarm is
    * dropped (a scheduled-run alarm of a suspended instance stays). Off: the idle clock restarts
    * now, so an instance kept running for weeks gets a full idle period before it may sleep. Never
    * wakes or starts anything: a suspended instance keeps sleeping until a visit or a schedule
@@ -205,11 +205,11 @@ export class GateObject extends DurableObject<Env> {
     };
   }
 
-  // ---- alarms (D27, D56, D81) ---------------------------------------------------------------
+  // ---- alarms (D27, D56, D82) ---------------------------------------------------------------
 
   /**
    * When the instance counts as idle: a day after the last visit, the last status change or the
-   * last change of "Keep running" (D81).
+   * last change of "Keep running" (D82).
    */
   private idleAt(): number {
     const base = Math.max(this.meta.lastVisit ?? 0, this.meta.statusAt ?? 0, this.meta.keepRunningAt ?? 0);

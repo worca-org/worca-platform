@@ -200,7 +200,7 @@ describe('org instances', { skip }, () => {
     await t.close();
   });
 
-  it('detail: keep running (D81) is off for a new instance; the admin turns it on and off, audited', async () => {
+  it('detail: keep running (D82) is off for a new instance; the admin turns it on and off, audited', async () => {
     const t = await pageAs(admin);
     await t.page.goto(`/o/${orgId}/instances/${inst.id}`);
     await settled(t.page);
@@ -454,7 +454,7 @@ describe('org instances', { skip }, () => {
     assert.equal(await t.page.locator('#auto-update-state').innerText(), 'On');
     assert.equal(await t.page.locator('#auto-update-minor').count(), 0);
     assert.equal(await t.page.locator('#auto-update-minor-state').innerText(), 'Off');
-    // Keep running (D81): the state, no switch.
+    // Keep running (D82): the state, no switch.
     assert.equal(await t.page.locator('#keep-running').count(), 0);
     assert.equal(await t.page.locator('#keep-running-state').innerText(), 'Off');
     assert.match(await t.page.locator('#remote-row').innerText(), /Remote access in Worca[\s\S]*Terminal and actions off/);

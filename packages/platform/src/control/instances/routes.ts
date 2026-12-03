@@ -269,7 +269,7 @@ async function view(env: Env, row: InstanceRow, extras: Extras) {
     // D26 as amended, D75: 'micro' installs x.y.Z releases while idle, 'minor' also x.Y.0 (auto-update.ts).
     autoUpdate: autoUpdateModeOf(row),
     autoUpdateFailedVersion: row.auto_update_failed_version ?? null,
-    // D81: never suspended for lack of visits (for instances that work on their own).
+    // D82: never suspended for lack of visits (for instances that work on their own).
     keepRunning: !!row.keep_running,
     // D72: terminal and actions in worca, off unless a tenant admin turned them on. `pending`: saved
     // but not yet applied (applies on the next start, or the reconfigure failed).
@@ -583,7 +583,7 @@ instancesApp.put('/:orgId/instances/:id/auto-update', admin, async (c) => {
 });
 
 /**
- * D81: "Keep running". On, the instance is never suspended for lack of visits (D27), for instances
+ * D82: "Keep running". On, the instance is never suspended for lack of visits (D27), for instances
  * that work on their own and receive none. It starts nothing: a suspended instance sleeps until its
  * next wake and then stays running, a stopped one stays stopped. Stored first (requestSuspend reads
  * the column), then told to the gate object; should that call fail, the next heartbeat carries it.

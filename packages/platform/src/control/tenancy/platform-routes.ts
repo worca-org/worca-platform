@@ -259,7 +259,7 @@ platformApp.get('/instances/:id', requireCap('platform.view'), async (c) => {
     compute: computeView(computeInfo(c.env), { compute_facts, compute_facts_at }),
     computeProvider: computeProviderView(c.env),
     // D72, read-only here: only the org's tenant admins change it.
-    // D81: never suspended for lack of visits.
+    // D82: never suspended for lack of visits.
     keepRunning: !!keep_running,
     remoteAccess: { terminal: !!terminal_remote, actions: !!actions_remote, pending: !!remote_pending },
     // D78, read-only here: tenant admins pick the size.
