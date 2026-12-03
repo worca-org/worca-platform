@@ -15,6 +15,7 @@ export interface Env extends SiteVars {
   LOCAL_DEV?: string; // "1" only under wrangler dev
   APP_ORIGIN: string; // https://app.example.com
   INSTANCE_DOMAIN: string; // example.net: instances at {slug}.example.net
+  CONSOLE_TARGET?: string; // D81: the console's custom-hostname target label, reserved under INSTANCE_DOMAIN
   INSTANCE_ORIGIN_SUFFIX: string; // ":8798" locally, "" in prod
   INSTANCE_SCHEME: 'http' | 'https';
   COMPUTE_PROVIDER: string; // railway, fake, or a provider registered with definePlatform (providers/index.ts)

@@ -141,6 +141,23 @@ describe('unknown hosts', () => {
     expect(instanceHost(new Request('http://www.run.localhost/'), env)).toBeNull();
     expect(instanceHost(new Request('http://abc.run.localhost/'), env)).toBe('abc.run.localhost');
   });
+
+  it('the console custom-hostname target is never an instance host, and answers "not found" (D81)', async () => {
+    const withTarget = { ...env, CONSOLE_TARGET: 'console' };
+    expect(instanceHost(new Request('http://console.run.localhost/'), withTarget)).toBeNull();
+    expect(instanceHost(new Request('http://CONSOLE.run.localhost:8798/'), withTarget)).toBeNull();
+    expect(instanceHost(new Request('http://console.run.localhost/'), env)).toBe('console.run.localhost');
+    expect(instanceHost(new Request('http://consoles.run.localhost/'), withTarget)).toBe('consoles.run.localhost');
+    const res = await gate(new Request('http://console.run.localhost/sign-in', { headers: nav }), { CONSOLE_TARGET: 'console' });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain('No instance here');
+  });
+
+  it('a request carrying the console host that reaches the gate gets "not found", never the console', async () => {
+    const res = await gate(new Request('https://platform.example.com/api/me', { headers: nav }), { CONSOLE_TARGET: 'console' });
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toContain('platform.example.com');
+  });
 });
 
 describe('apex and www redirect (D67)', () => {

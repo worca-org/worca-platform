@@ -1,6 +1,7 @@
 // What other modules call on instances (docs/internal-apis.md "instances"), plus the helpers the
 // routes, heartbeat, Workflow and crons share.
 import { HTTPException } from 'hono/http-exception';
+import { RESERVED_SLUGS } from '../../shared/config';
 import type { InstanceStatus } from '../../shared/contracts';
 import type { Env } from '../env';
 import { gate } from '../gate-client';
@@ -126,15 +127,20 @@ export function parseEdgeRef(row: Pick<InstanceRow, 'edge_ref'>): EdgeRef | null
 /** Base32 without the look-alikes 0, 1, l, o: 32 symbols, so `byte & 31` is unbiased. */
 const SLUG_ALPHABET = '23456789abcdefghijkmnpqrstuvwxyz';
 export const SLUG_LENGTH = 10;
-export const RESERVED_SLUGS = new Set(['www', 'api', 'status', 'mail']);
+export { RESERVED_SLUGS };
+
+/** D10, plus the console's custom-hostname target (D81) when the environment has one. */
+export function reservedSlugs(env?: Pick<Env, 'CONSOLE_TARGET'>): Set<string> {
+  return new Set([...RESERVED_SLUGS, ...(env?.CONSOLE_TARGET ? [env.CONSOLE_TARGET.toLowerCase()] : [])]);
+}
 
 export function randomSlug(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(SLUG_LENGTH));
   return [...bytes].map((b) => SLUG_ALPHABET[b & 31]).join('');
 }
 
-export function isValidSlug(s: string): boolean {
-  return s.length === SLUG_LENGTH && [...s].every((ch) => SLUG_ALPHABET.includes(ch)) && !RESERVED_SLUGS.has(s);
+export function isValidSlug(s: string, env?: Pick<Env, 'CONSOLE_TARGET'>): boolean {
+  return s.length === SLUG_LENGTH && [...s].every((ch) => SLUG_ALPHABET.includes(ch)) && !reservedSlugs(env).has(s);
 }
 
 /** Two fresh slugs that no instance uses as either its slug or its key slug. */
@@ -142,7 +148,7 @@ export async function reserveSlugs(env: Env): Promise<{ slug: string; keySlug: s
   for (let attempt = 0; attempt < 5; attempt++) {
     const slug = randomSlug();
     const keySlug = randomSlug();
-    if (slug === keySlug || !isValidSlug(slug) || !isValidSlug(keySlug)) continue;
+    if (slug === keySlug || !isValidSlug(slug, env) || !isValidSlug(keySlug, env)) continue;
     const taken = await env.DB.prepare(
       `SELECT 1 FROM instances WHERE slug IN (?1, ?2) OR key_slug IN (?1, ?2) LIMIT 1`,
     )
@@ -170,7 +176,7 @@ export async function findInstanceByHost(
   const suffix = `.${env.INSTANCE_DOMAIN.toLowerCase()}`;
   if (!h.endsWith(suffix)) return null;
   const label = h.slice(0, -suffix.length);
-  if (!isValidSlug(label)) return null;
+  if (!isValidSlug(label, env)) return null;
   const row = await env.DB.prepare(`SELECT id, org_id, slug, status FROM instances WHERE slug = ?1 OR key_slug = ?1`)
     .bind(label)
     .first<{ id: string; org_id: string; slug: string; status: InstanceStatus }>();
