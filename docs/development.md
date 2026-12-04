@@ -245,5 +245,6 @@ anywhere but locally.
 | `0022_remote_access.sql` | `instances.terminal_remote`, `actions_remote`, `remote_pending` (D72) |
 | `0023_egress_policy.sql` | `org_egress_policies`; `instances.egress_mode`, `egress_hosts`, `egress_version`, `egress_pending` (D73) |
 | `0027_release_enrollment.sql` | `worca_releases.source`, `withdrawn_at`, `withdrawn_by`, `withdrawn_reason`; `release_holds` (D77) |
+| `0033_keep_running.sql` | `instances.keep_running` (D82) |
 
 `0013` is unused: there is no such file, and the sequence skips from `0012` to `0014`.

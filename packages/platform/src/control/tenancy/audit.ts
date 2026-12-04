@@ -46,6 +46,7 @@ export type AuditAction =
   | 'instance.upgraded'
   | 'instance.upgrade_rolled_back'
   | 'instance.auto_update_set'
+  | 'instance.keep_running_set'
   | 'instance.remote_access_set'
   | 'instance.size_set'
   | 'instance.egress_set'

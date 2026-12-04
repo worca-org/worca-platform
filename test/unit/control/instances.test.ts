@@ -325,7 +325,7 @@ describe('heartbeat', () => {
     });
     expect(await gateFake().calls()).toEqual([
       ['setStatus', i.id, 'running', ['creating']], // repairs only a gate still showing creating
-      ['heartbeat', i.id, { suspendable: false, nextScheduledAt: 1_900_000_000 }],
+      ['heartbeat', i.id, { suspendable: false, nextScheduledAt: 1_900_000_000, keepRunning: false }],
     ]);
   });
 

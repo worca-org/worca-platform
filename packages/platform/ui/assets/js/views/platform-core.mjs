@@ -460,6 +460,7 @@ function gateRows(g) {
   return html`<dt>Gate status</dt><dd class="mono">${g.status}${g.waking ? ' · waking' : ''}</dd>
     <dt>Gate sessions</dt><dd class="mono">${g.sessions}</dd>
     <dt>Last visit</dt><dd title="${dateTime(g.lastVisit)}">${g.lastVisit ? relTime(g.lastVisit) : 'never'}</dd>
+    <dt>Kept running</dt><dd>${g.keepRunning === undefined ? '—' : g.keepRunning ? 'Yes' : 'No'}</dd>
     <dt>Can sleep</dt><dd>${g.suspendable === null || g.suspendable === undefined ? '—' : g.suspendable ? 'Yes' : 'No, work in progress'}</dd>
     <dt>Next scheduled</dt><dd>${g.nextScheduledAt ? dateTime(g.nextScheduledAt * 1000) : '—'}</dd>
     <dt>Next alarm</dt><dd>${g.alarmAt ? dateTime(g.alarmAt) : '—'}</dd>`;
@@ -508,6 +509,7 @@ function instanceMarkup(i) {
           <dl class="kv"><dt>Status</dt><dd>${statusPill(i.status)} ${abuseFlag(i)}</dd>
             <dt>Version</dt><dd>${versionCell(i)}</dd>
             <dt>Automatic updates</dt><dd id="pc-auto-update">${i.autoUpdate === 'minor' ? 'micro and minor' : i.autoUpdate === 'micro' ? 'micro' : 'off'}${i.autoUpdateFailedVersion ? html` <span class="muted">(skips ${i.autoUpdateFailedVersion}: rolled back)</span>` : ''}</dd>
+            <dt>Keep running</dt><dd id="pc-keep-running">${i.keepRunning ? 'on: never sleeps for lack of visits' : 'off'}</dd>
             <dt>Compute size</dt><dd id="pc-size">${i.computeSize ? html`${i.computeSize.name} <span class="muted">· ${i.computeSize.vcpu} vCPU · ${sizeGb(i.computeSize.memoryMb)} · ${plural(i.computeSize.maxParallel, 'agent')} at once</span>${i.computeSize.pending ? html`<div class="muted pc-small">not applied yet</div>` : ''}${i.aboveTier ? html` <span class="pill amber">above plan</span>` : ''}` : '—'}</dd>
             <dt>Remote access</dt><dd id="pc-remote">${remoteText(i.remoteAccess)}</dd>
             <dt>Outbound network</dt><dd id="pc-egress">${i.egress ? html`${egressText(i.egress.effective)}<div class="muted pc-small">${i.egress.inherited ? "The org's policy" : 'Own policy'}${i.egress.pending ? ' · not applied yet' : ''}</div>` : '—'}</dd>

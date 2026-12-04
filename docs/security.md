@@ -484,6 +484,11 @@ platform action on a tenant.
   server user, which can read Worca's settings and environment, including the broker secret;
   agents stay isolated. Each change is in the org audit log (`instance.remote_access_set`) and
   restarts Worca.
+- "Keep running" (D82) only keeps an instance from being suspended for lack of visits. It changes
+  no access (the gate checks every visit as before), never starts a stopped instance and is no
+  way around a stop for abuse. Only tenant admins switch it, audited
+  (`instance.keep_running_set`); the control plane re-checks it before every suspend, so a gate
+  object can't be told to keep an instance running by anyone but the control plane.
 - Reports go to `abuse@worca.dev` or a form on `worca.dev`, linked from the "stopped" page and
   from `security.txt` on both domains (D58).
 

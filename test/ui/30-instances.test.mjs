@@ -200,6 +200,26 @@ describe('org instances', { skip }, () => {
     await t.close();
   });
 
+  it('detail: keep running (D82) is off for a new instance; the admin turns it on and off, audited', async () => {
+    const t = await pageAs(admin);
+    await t.page.goto(`/o/${orgId}/instances/${inst.id}`);
+    await settled(t.page);
+    const row = t.page.locator('#keep-running-row');
+    assert.match(await row.innerText(), /Keep running[\s\S]*Never sleep for lack of visits/);
+    assert.equal(await t.page.locator('#keep-running').isChecked(), false);
+    await row.click();
+    await t.page.waitForFunction(() => document.querySelector('#keep-running')?.checked && !document.querySelector('#keep-running').disabled);
+    assert.equal(expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}`), 200).json().keepRunning, true);
+    assert.match(await t.page.locator('#sleep-row').innerText(), /Stays awake: Keep running is on/);
+    await t.page.locator('#keep-running-row').click();
+    await t.page.waitForFunction(() => document.querySelector('#keep-running') && !document.querySelector('#keep-running').checked && !document.querySelector('#keep-running').disabled);
+    assert.equal(expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}`), 200).json().keepRunning, false);
+    const { entries } = expectStatus(await admin.get(`/api/orgs/${orgId}/audit?action=instance.keep_running_set`), 200).json();
+    assert.deepEqual(entries.filter((e) => e.targetId === inst.id).map((e) => e.details), [{ enabled: false }, { enabled: true }]);
+    t.assertNoErrors();
+    await t.close();
+  });
+
   it('detail: remote access in Worca (D72): switches, warning, confirmation step, restart, then off again', async () => {
     const api = async () => expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}`), 200);
     const settledOp = async () => {
@@ -434,6 +454,9 @@ describe('org instances', { skip }, () => {
     assert.equal(await t.page.locator('#auto-update-state').innerText(), 'On');
     assert.equal(await t.page.locator('#auto-update-minor').count(), 0);
     assert.equal(await t.page.locator('#auto-update-minor-state').innerText(), 'Off');
+    // Keep running (D82): the state, no switch.
+    assert.equal(await t.page.locator('#keep-running').count(), 0);
+    assert.equal(await t.page.locator('#keep-running-state').innerText(), 'Off');
     assert.match(await t.page.locator('#remote-row').innerText(), /Remote access in Worca[\s\S]*Terminal and actions off/);
     // Outbound network (D73): read-only.
     assert.match(await t.page.locator('#egress-row').innerText(), /Outbound network[\s\S]*Same as the org/);

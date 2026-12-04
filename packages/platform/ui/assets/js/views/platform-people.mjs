@@ -475,7 +475,7 @@ const ACTION_LABEL = {
   'instance.policy_updated': 'Changed an instance’s sign-in policy', 'instance.stopped': 'Stopped an instance for abuse', 'instance.stop_lifted': 'Lifted an abuse stop',
   'instance.create_started': 'Started creating an instance', 'instance.created': 'Instance created', 'instance.create_failed': 'Instance creation failed',
   'instance.renamed': 'Renamed an instance', 'instance.teams_changed': 'Changed which teams can open an instance',
-  'instance.upgrade_started': 'Started an upgrade', 'instance.upgraded': 'Instance upgraded', 'instance.upgrade_rolled_back': 'Upgrade rolled back', 'instance.auto_update_set': 'Changed automatic updates',
+  'instance.upgrade_started': 'Started an upgrade', 'instance.upgraded': 'Instance upgraded', 'instance.upgrade_rolled_back': 'Upgrade rolled back', 'instance.auto_update_set': 'Changed automatic updates', 'instance.keep_running_set': 'Changed keep running',
   'instance.suspended': 'Instance went to sleep', 'instance.delete_started': 'Started deleting an instance', 'instance.deleted': 'Instance deleted', 'instance.op_restarted': 'Restarted a stuck operation',
   'instance.rotate_started': 'Started renewing an instance’s credentials', 'instance.secrets_rotated': 'Instance credentials renewed', 'instances.rotate_all_started': 'Started renewing every instance’s credentials',
   'auth.signed_in': 'Signed in', 'auth.sign_in_failed': 'Sign-in failed', 'auth.signed_out': 'Signed out', 'auth.passkey_added': 'Added a passkey',

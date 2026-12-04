@@ -13,6 +13,12 @@
   reserved like `www`. Default `{ via: 'zone' }` is unchanged. docs/deploy.md, "The console on a
   custom hostname".
 - `@worca/create-platform`: the option, commented out, in the generated `worca.config.ts`.
+- Keep running: tenant admins can keep an instance from being suspended for lack of visits, for
+  event-driven instances that receive no visits (they poll another service and act on their own).
+  Off by default; switched on the instance page, audited, read-only for members and platform staff.
+  It starts nothing: a suspended instance stays asleep until it is next opened or a scheduled run
+  wakes it, a stopped one stays stopped. Migration `0033_keep_running.sql` (D82,
+  docs/instance-lifecycle.md "Keep running").
 
 ### Changed
 

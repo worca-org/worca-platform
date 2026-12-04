@@ -217,7 +217,7 @@ platformApp.get('/instances/:id', requireCap('platform.view'), async (c) => {
     `SELECT ${instanceStatusColumns(c.env)}, compute_ref AS computeRef, edge_ref AS edgeRef, cpu, memory_mb AS memoryMb, volume_gb AS volumeGb,
             stopped_reason AS stoppedReason, health_since AS healthSince, slug, key_slug AS keySlug,
             compute_facts, compute_facts_at, CASE WHEN auto_update <> 'micro' THEN 'off' WHEN auto_update_minor = 1 THEN 'minor' ELSE 'micro' END AS autoUpdate, auto_update_failed_version AS autoUpdateFailedVersion,
-            terminal_remote, actions_remote, remote_pending, egress_mode, egress_hosts, egress_pending,
+            keep_running, terminal_remote, actions_remote, remote_pending, egress_mode, egress_hosts, egress_pending,
             secrets_rotated_at AS secretsRotatedAt, pending_op AS pendingOp, size_pending AS sizePending
      FROM instances WHERE id = ?`,
   )
@@ -225,7 +225,7 @@ platformApp.get('/instances/:id', requireCap('platform.view'), async (c) => {
     .first<
       InstanceStatusRow & {
         computeRef: string | null; edgeRef: string | null; slug: string; keySlug: string; compute_facts: string | null; compute_facts_at: number | null;
-        autoUpdate: string; autoUpdateFailedVersion: string | null; terminal_remote: number; actions_remote: number; remote_pending: number;
+        autoUpdate: string; autoUpdateFailedVersion: string | null; keep_running: number; terminal_remote: number; actions_remote: number; remote_pending: number;
         egress_mode: 'open' | 'block' | 'allow' | null; egress_hosts: string | null; egress_pending: number;
         secretsRotatedAt: number | null; pendingOp: string | null; sizePending: number;
       }
@@ -238,7 +238,7 @@ platformApp.get('/instances/:id', requireCap('platform.view'), async (c) => {
     gateState = null;
   }
   const org = await c.env.DB.prepare('SELECT name FROM organization WHERE id = ?').bind(row.orgId).first<{ name: string }>();
-  const { computeRef, edgeRef, slug, keySlug, compute_facts, compute_facts_at, terminal_remote, actions_remote, remote_pending, egress_mode, egress_hosts, egress_pending, sizePending, ...status } = row;
+  const { computeRef, edgeRef, slug, keySlug, compute_facts, compute_facts_at, keep_running, terminal_remote, actions_remote, remote_pending, egress_mode, egress_hosts, egress_pending, sizePending, ...status } = row;
   // D73, read-only here: the effective outbound network policy, and whether it is the org's.
   let egress: { effective: unknown; inherited: boolean; pending: boolean } | null = null;
   try {
@@ -259,6 +259,8 @@ platformApp.get('/instances/:id', requireCap('platform.view'), async (c) => {
     compute: computeView(computeInfo(c.env), { compute_facts, compute_facts_at }),
     computeProvider: computeProviderView(c.env),
     // D72, read-only here: only the org's tenant admins change it.
+    // D82: never suspended for lack of visits.
+    keepRunning: !!keep_running,
     remoteAccess: { terminal: !!terminal_remote, actions: !!actions_remote, pending: !!remote_pending },
     // D78, read-only here: tenant admins pick the size.
     computeSize: { ...sizeView(computeSizes(c.env).of({ compute_size: status.size as string })), pending: !!sizePending },
