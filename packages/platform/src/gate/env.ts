@@ -11,6 +11,7 @@ export interface Env extends SiteVars {
   LOCAL_DEV?: string;
   APP_ORIGIN: string;
   INSTANCE_DOMAIN: string;
+  CONSOLE_TARGET?: string; // D81: the console's custom-hostname target label: never an instance
   APEX_REDIRECT_URL?: string; // D67: where INSTANCE_DOMAIN and www.INSTANCE_DOMAIN redirect (301)
   PASS_SECONDS: string; // D44, default 60
   IDLE_SECONDS?: string; // D27, default 86400

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePlatformConfig, resourceNames, wranglerVars, type PlatformConfigInput } from '../../../packages/platform/src/shared/config';
+import { RESERVED_SLUGS, consoleTarget, parsePlatformConfig, resourceNames, wranglerVars, type PlatformConfigInput } from '../../../packages/platform/src/shared/config';
 import { definePlatform, platform } from '../../../packages/platform/src/shared/platform';
 
 const minimal: PlatformConfigInput = {
@@ -120,6 +120,33 @@ describe('platform config', () => {
     expect(control).toMatchObject({ PRODUCT_NAME: 'Acme Cloud', SERVICE_NAME: 'Acme Workspaces', MAIL_LOGO_SIZE: '120x40', ABUSE_URL: 'https://example.com/abuse' });
     expect(gate).toMatchObject({ PRODUCT_NAME: 'Acme Cloud', SERVICE_NAME: 'Acme Workspaces', ABUSE_URL: 'https://example.com/abuse' });
     expect(() => parsePlatformConfig({ ...minimal, branding: { mailLogoSize: { width: 2, height: 40 } } })).toThrow(/invalid platform config/);
+  });
+
+  it('serves the console on its own zone unless an environment asks for a custom hostname (D81)', () => {
+    expect(parsePlatformConfig(minimal).environments.prod!.console).toEqual({ via: 'zone' });
+    expect(wranglerVars(parsePlatformConfig(minimal), 'prod').gate.CONSOLE_TARGET).toBeUndefined();
+    const prod = { appOrigin: 'https://platform.example.com', instanceDomain: 'example-instances.net' };
+    const c = parsePlatformConfig({ ...minimal, environments: { prod: { ...prod, console: { via: 'custom-hostname' } } } });
+    expect(c.environments.prod!.console).toEqual({ via: 'custom-hostname', target: 'console' });
+    expect(consoleTarget(c.environments.prod!)).toBe('console');
+    const vars = wranglerVars(parsePlatformConfig({ ...minimal, environments: { prod: { ...prod, console: { via: 'custom-hostname', target: 'admin-door' } } } }), 'prod');
+    expect(vars.control.CONSOLE_TARGET).toBe('admin-door');
+    expect(vars.gate.CONSOLE_TARGET).toBe('admin-door');
+  });
+
+  it('refuses a reserved or malformed target, an http console on a custom hostname, and a console on the instance domain (D7, D10)', () => {
+    const env = (e: object) => ({ ...minimal, environments: { prod: { appOrigin: 'https://platform.example.com', instanceDomain: 'example-instances.net', ...e } } });
+    for (const target of RESERVED_SLUGS) expect(() => parsePlatformConfig(env({ console: { via: 'custom-hostname', target } }))).toThrow(/reserved label/);
+    expect(() => parsePlatformConfig(env({ console: { via: 'custom-hostname', target: 'Console' } }))).toThrow(/one DNS label/);
+    expect(() => parsePlatformConfig(env({ console: { via: 'custom-hostname', target: 'a.b' } }))).toThrow(/one DNS label/);
+    expect(() => parsePlatformConfig(env({ console: { via: 'custom-hostname', target: 'console', extra: 1 } }))).toThrow(/invalid platform config/);
+    expect(() => parsePlatformConfig(env({ console: { via: 'elsewhere' } }))).toThrow(/invalid platform config/);
+    expect(() => parsePlatformConfig(env({ appOrigin: 'http://platform.example.com', console: { via: 'custom-hostname' } }))).toThrow(/served over https/);
+    for (const appOrigin of ['https://console.example-instances.net', 'https://example-instances.net', 'https://a.b.EXAMPLE-instances.net']) {
+      expect(() => parsePlatformConfig(env({ appOrigin }))).toThrow(/must not be on the instance domain/);
+      expect(() => parsePlatformConfig(env({ appOrigin, console: { via: 'custom-hostname' } }))).toThrow(/must not be on the instance domain/);
+    }
+    expect(() => parsePlatformConfig(env({ appOrigin: 'https://notexample-instances.net' }))).not.toThrow();
   });
 
   it('definePlatform takes a gate logo as PNG bytes or a data: URI, and refuses anything else', () => {

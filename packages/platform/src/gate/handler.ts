@@ -48,13 +48,19 @@ export function apexRedirect(request: Request, env: Env): Response | null {
   return new Response(null, { status: 301, headers: { location, 'cache-control': 'public, max-age=3600' } });
 }
 
-/** Hostname without port; null unless exactly one label under INSTANCE_DOMAIN (D8). */
+/**
+ * Hostname without port; null unless exactly one label under INSTANCE_DOMAIN (D8) that isn't
+ * reserved: `www` (D67 answers it before this), and the console's custom-hostname target (D81),
+ * which only exists as a CNAME target and gets "not found" like any unknown host.
+ */
 export function instanceHost(request: Request, env: Env): string | null {
   const host = requestHost(request);
   const suffix = `.${env.INSTANCE_DOMAIN}`;
   if (!host.endsWith(suffix)) return null;
   const label = host.slice(0, -suffix.length);
-  return /^[a-z0-9-]+$/.test(label) && label !== 'www' ? host : null;
+  if (!/^[a-z0-9-]+$/.test(label) || label === 'www') return null;
+  if (env.CONSOLE_TARGET && label === env.CONSOLE_TARGET.toLowerCase()) return null;
+  return host;
 }
 
 /**

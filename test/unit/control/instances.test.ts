@@ -6,6 +6,7 @@ import {
   isValidSlug,
   liftStop,
   randomSlug,
+  reservedSlugs,
   stopForAbuse,
 } from '../../../packages/platform/src/control/instances/api';
 import { CRON_DAILY, CRON_STALE, markStale, runCrons } from '../../../packages/platform/src/control/instances/crons';
@@ -30,6 +31,15 @@ describe('slugs and hosts', () => {
       expect(s).not.toMatch(/[01lo]/);
     }
     expect(isValidSlug('www')).toBe(false);
+  });
+
+  it('never hands out or resolves the console custom-hostname target (D81)', async () => {
+    // A target that happens to look like a slug: reserved only where the environment has it.
+    const target = 'cns2345abx';
+    expect(isValidSlug(target)).toBe(true);
+    expect(isValidSlug(target, { CONSOLE_TARGET: target })).toBe(false);
+    expect(reservedSlugs({ CONSOLE_TARGET: 'console' })).toEqual(new Set(['www', 'api', 'status', 'mail', 'console']));
+    expect(await findInstanceByHost({ ...E, CONSOLE_TARGET: target }, `${target}.${E.INSTANCE_DOMAIN}`)).toBeNull();
   });
 
   it('finds instances by either host, with any port and case (D9)', async () => {
