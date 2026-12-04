@@ -148,7 +148,7 @@ export function newsletterPage(site: Site, turnstileSiteKey?: string): string {
   ).join('');
   const turnstile = turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${esc(turnstileSiteKey)}"></div>` : '';
   const body = `${glyph('mail', 'blue')}
-<div class="sp-head"><h1 id="nl-title">Worca newsletter</h1><p class="sp-lead" id="nl-lead">Release mail and product news from Worca.</p></div>
+<div class="sp-head"><h1 id="nl-title">${esc(site.productName)} newsletter</h1><p class="sp-lead" id="nl-lead">Release mail and product news from ${esc(site.productName)}.</p></div>
 <div id="nl" class="stack sp-detail">
 <p id="nl-status" role="status" aria-live="polite" class="sp-status"></p>
 <div id="nl-confirm" class="stack" hidden>
@@ -158,12 +158,12 @@ export function newsletterPage(site: Site, turnstileSiteKey?: string): string {
 <form id="nl-prefs" class="form" hidden novalidate>
 <p class="sp-lead" id="nl-who"></p>
 <div class="field"><span class="label" id="nl-rel-label">Release mail</span><div class="checks" role="radiogroup" aria-labelledby="nl-rel-label">${radios}</div></div>
-<div class="checks"><label class="check"><input type="checkbox" id="nl-product"><span class="t"><b>Product news</b><span>Now and then: what's new in Worca and Worca hosted</span></span></label></div>
+<div class="checks"><label class="check"><input type="checkbox" id="nl-product"><span class="t"><b>Product news</b><span>Now and then: what's new in ${esc(site.productName)} and ${esc(site.serviceName)}</span></span></label></div>
 <button type="submit" class="btn primary block" id="nl-save">Save preferences</button>
 <button type="button" class="linkbtn sp-link" id="nl-unsub-open">Unsubscribe from everything</button>
 </form>
 <div id="nl-unsub" class="stack" hidden>
-<p class="sp-lead">Stop all newsletter mail from Worca? Links in mails you already have stop working.</p>
+<p class="sp-lead">Stop all newsletter mail from ${esc(site.productName)}? Links in mails you already have stop working.</p>
 <div class="sp-actions"><button type="button" class="btn" id="nl-unsub-cancel">Keep my subscription</button><button type="button" class="btn solid-danger" id="nl-unsub-go">Unsubscribe</button></div>
 </div>
 <form id="nl-link" class="form" hidden novalidate>
@@ -197,6 +197,7 @@ export const NEWSLETTER_JS = `(() => {
   const PREFS = ${PREF_LABELS};
   const status = $('nl-status');
   const website = document.body.dataset.website || ''; // the operator's site, where the form is (auth/pages.ts)
+  const product = document.body.dataset.product || 'Worca'; // the deployment's product name (auth/pages.ts)
 ${FEEDBACK_JS}
   const say = (msg, kind) => showStatus(status, msg || '', kind === 'err');
   const show = (...ids) => { for (const id of ['nl-confirm', 'nl-prefs', 'nl-unsub', 'nl-link']) $(id).hidden = !ids.includes(id); };
@@ -222,7 +223,7 @@ ${FEEDBACK_JS}
     $('nl-product').checked = !!p.product;
     $('nl-who').textContent = 'Preferences for ' + p.email + '.';
     if (p.status === 'unsubscribed') say('You are unsubscribed. Save your preferences to subscribe again.');
-    else if (p.status === 'suppressed') say('Mail to this address bounced or was reported as spam, so Worca sends it nothing.', 'err');
+    else if (p.status === 'suppressed') say('Mail to this address bounced or was reported as spam, so ' + product + ' sends it nothing.', 'err');
     else if (p.status === 'active') say(p.releases === 'none' ? 'You get product news only.' : 'You get ' + PREFS[p.releases] + (p.product ? ', and product news.' : '.'));
     else say('');
   }
@@ -246,7 +247,7 @@ ${FEEDBACK_JS}
     history.replaceState(null, '', location.pathname);
     show();
     $('nl-title').textContent = 'You are unsubscribed';
-    $('nl-lead').textContent = 'Worca sends you no more newsletter mail.' + (website ? ' To subscribe again, use the form on ' + website + '.' : '');
+    $('nl-lead').textContent = product + ' sends you no more newsletter mail.' + (website ? ' To subscribe again, use the form on ' + website + '.' : '');
     say('');
   });
   $('nl-prefs').addEventListener('submit', async (ev) => {

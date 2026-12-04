@@ -22,6 +22,7 @@ describe('site settings', () => {
       instanceDomain: 'example.net',
       productName: 'Worca',
       serviceName: 'Worca hosted',
+      hostedName: 'hosted Worca',
       mailLogo: { width: 148, height: 44 },
       operatorName: null,
       websiteUrl: null,
@@ -51,8 +52,9 @@ describe('site settings', () => {
     const site = siteOf({ ...bare, PRODUCT_NAME: 'Acme Cloud', MAIL_LOGO_SIZE: '120x40' });
     expect(site.productName).toBe('Acme Cloud');
     expect(site.serviceName).toBe('Acme Cloud hosted');
+    expect(site.hostedName).toBe('hosted Acme Cloud');
     expect(site.mailLogo).toEqual({ width: 120, height: 40 });
-    expect(siteOf({ ...bare, SERVICE_NAME: 'Acme Workspaces', MAIL_LOGO_SIZE: 'big' })).toMatchObject({ serviceName: 'Acme Workspaces', mailLogo: { width: 148, height: 44 } });
+    expect(siteOf({ ...bare, SERVICE_NAME: 'Acme Workspaces', MAIL_LOGO_SIZE: 'big' })).toMatchObject({ serviceName: 'Acme Workspaces', hostedName: 'Acme Workspaces', mailLogo: { width: 148, height: 44 } });
     const html = signInCodeEmail('123456', site).html;
     expect(html).toContain('alt="Acme Cloud"');
     expect(html).toContain('width="120" height="40"');

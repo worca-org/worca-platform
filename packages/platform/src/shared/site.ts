@@ -29,6 +29,11 @@ export interface Site {
   productName: string;
   /** The hosted service in page footers ("… · What is this?"): SERVICE_NAME, else "<productName> hosted". */
   serviceName: string;
+  /**
+   * The hosted service inside a sentence ("access to hosted Worca"): SERVICE_NAME, else
+   * "hosted <productName>". Capitalise it with upperFirst() at the start of a sentence.
+   */
+  hostedName: string;
   /** Pixel size of the mail logo: MAIL_LOGO_SIZE ("148x44"), else 148×44 (Worca's). */
   mailLogo: { width: number; height: number };
   /** Mail footers name it as the sender. */
@@ -49,15 +54,18 @@ export interface Site {
   linkDomains: readonly string[];
 }
 
+const clean = (v: string | undefined): string | null => (v && v.trim() ? v.trim() : null);
+
 /** The product being hosted; deployments may name their service otherwise (branding.productName). */
 export const DEFAULT_PRODUCT_NAME = 'Worca';
+
+/** PRODUCT_NAME, else "Worca": for code that has the vars but not a whole Site (auth options). */
+export const productNameOf = (env: Pick<SiteVars, 'PRODUCT_NAME'>): string => clean(env.PRODUCT_NAME) ?? DEFAULT_PRODUCT_NAME;
 
 function logoSize(v: string | undefined): { width: number; height: number } {
   const m = /^(\d{1,3})x(\d{1,3})$/.exec(v?.trim() ?? '');
   return m ? { width: Number(m[1]), height: Number(m[2]) } : { width: 148, height: 44 };
 }
-
-const clean = (v: string | undefined): string | null => (v && v.trim() ? v.trim() : null);
 
 function hostname(url: string | null): string | null {
   if (!url) return null;
@@ -70,7 +78,8 @@ function hostname(url: string | null): string | null {
 
 export function siteOf(env: SiteVars): Site {
   const appOrigin = env.APP_ORIGIN.replace(/\/+$/, '');
-  const productName = clean(env.PRODUCT_NAME) ?? DEFAULT_PRODUCT_NAME;
+  const productName = productNameOf(env);
+  const serviceName = clean(env.SERVICE_NAME);
   const websiteUrl = clean(env.WEBSITE_URL);
   const contactEmail = clean(env.CONTACT_EMAIL);
   const legal: (readonly [string, string])[] = [];
@@ -84,7 +93,8 @@ export function siteOf(env: SiteVars): Site {
     appOrigin,
     instanceDomain: env.INSTANCE_DOMAIN.toLowerCase(),
     productName,
-    serviceName: clean(env.SERVICE_NAME) ?? `${productName} hosted`,
+    serviceName: serviceName ?? `${productName} hosted`,
+    hostedName: serviceName ?? `hosted ${productName}`,
     mailLogo: logoSize(env.MAIL_LOGO_SIZE),
     operatorName: clean(env.OPERATOR_NAME),
     websiteUrl,
@@ -99,3 +109,6 @@ export function siteOf(env: SiteVars): Site {
 
 /** The website's host for running text ("the form on example.com"), or null without a website. */
 export const websiteHost = (site: Site): string | null => hostname(site.websiteUrl);
+
+/** The text with its first letter upper-cased ("hosted Worca" → "Hosted Worca"). */
+export const upperFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

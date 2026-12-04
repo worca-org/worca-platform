@@ -26,6 +26,37 @@ support `__Host-`); it is host-only (no `Domain` attribute), so no other host ca
 `Origin` header is checked on every request that changes state (Better Auth's `trustedOrigins`
 for its routes, the same check on ours).
 
+### The console on a custom hostname
+
+A deployment can serve the console as a Cloudflare for SaaS custom hostname of the instance zone
+(`console: { via: 'custom-hostname' }`, D81): `platform.example.com` stays in the operator's own DNS
+and is a CNAME to `console.example-instances.net`. Site isolation doesn't change:
+
+- **A browser decides "same site" from the registrable domain in the address bar, never from a
+  CNAME.** The console is on `example.com`, instances on `example-instances.net`, so they stay
+  cross-site, and everything above holds as it is. The config refuses an `appOrigin` on the
+  instance domain in either mode (D7).
+- **The target label is reserved.** `console.example-instances.net` exists only as a CNAME target:
+  no instance can get that slug, and the gate (whose `*.example-instances.net/*` route catches it)
+  answers "not found". The console's route names its own hostname, so it never overlaps the gate's.
+- **The Public Suffix List** (D12) is still needed between instances; the console doesn't need it,
+  as before.
+- **Tokens.** The deploy token needs SSL and Certificates: Edit on the instance zone and nothing on
+  the operator's main zone. The control plane's `CF_API_TOKEN` gets no SSL or custom-hostname
+  permission: it shares the zone with the target record, so it could delete that record (the console
+  would go offline), but it can't take the console over: the custom hostname and the route are out
+  of its reach.
+- **Blast radius.** Someone in control of the platform's Cloudflare account can change what the
+  console's hostname serves, as with a Custom Domain, but can't read or change any other record of
+  the operator's main zone. That is what the mode is for.
+- **Zone settings are shared.** WAF rules, rate limiting, bot settings and every other zone-level
+  setting of the instance zone also apply to the console's traffic. A zone-wide rule added for
+  instances must be checked against the console's paths (`/api/*`, the sign-in pages, webhooks),
+  and the console's TLS settings are the instance zone's.
+- **A proxied CNAME on another Cloudflare zone** ("orange to orange") is routed by its target, so
+  it lands at the gate and gets "not found", never another instance; setup and docs/deploy.md
+  require the record to be DNS only.
+
 ## Isolation between instances, until the Public Suffix List
 
 Until `worca.run` is on the Public Suffix List (D12), every `*.worca.run` host is the same site
@@ -453,6 +484,11 @@ platform action on a tenant.
   server user, which can read Worca's settings and environment, including the broker secret;
   agents stay isolated. Each change is in the org audit log (`instance.remote_access_set`) and
   restarts Worca.
+- "Keep running" (D82) only keeps an instance from being suspended for lack of visits. It changes
+  no access (the gate checks every visit as before), never starts a stopped instance and is no
+  way around a stop for abuse. Only tenant admins switch it, audited
+  (`instance.keep_running_set`); the control plane re-checks it before every suspend, so a gate
+  object can't be told to keep an instance running by anyone but the control plane.
 - Reports go to `abuse@worca.dev` or a form on `worca.dev`, linked from the "stopped" page and
   from `security.txt` on both domains (D58).
 

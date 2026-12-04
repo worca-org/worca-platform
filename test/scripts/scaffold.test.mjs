@@ -224,3 +224,192 @@ test('the prompt helper is the same in both packages', () => {
   const body = (f) => readFileSync(join(root, f), 'utf8').split('\n').slice(2).join('\n');
   assert.equal(body('packages/create-platform/lib/prompt.mjs'), body('packages/platform/cli/prompt.mjs'));
 });
+
+// ---- The console on a custom hostname (D81): routes, and setup against a fake Cloudflare API ----
+
+const FAKE_CF = join(root, 'test/scripts/fixtures/fake-cloudflare.mjs');
+
+/** Switches prod of a scaffolded deployment to `console: { via: 'custom-hostname' }` on `appOrigin`. */
+function useCustomHostname(dir, appOrigin = 'https://platform.example.com') {
+  const file = join(dir, 'worca.config.ts');
+  const text = readFileSync(file, 'utf8')
+    .replace("appOrigin: 'https://app.example.com',", `appOrigin: '${appOrigin}',`)
+    .replace("instanceDomain: 'example-instances.net',", "instanceDomain: 'example-instances.net',\n      console: { via: 'custom-hostname', target: 'console' },");
+  assert.match(text, /via: 'custom-hostname'/);
+  writeFileSync(file, text);
+}
+
+const setAppOrigin = (dir, from, to) => writeFileSync(join(dir, 'worca.config.ts'), readFileSync(join(dir, 'worca.config.ts'), 'utf8').replace(`appOrigin: '${from}'`, `appOrigin: '${to}'`));
+
+/**
+ * The Worker a request for `host` reaches, by Cloudflare's rules: a Custom Domain is its exact host;
+ * of the routes whose pattern matches, the most specific (no leading wildcard, then the longest) wins.
+ */
+function workerFor(host, configs, env = 'prod') {
+  const candidates = [];
+  for (const kind of ['control', 'gate']) {
+    for (const r of configs[kind].env[env].routes ?? []) {
+      if (r.custom_domain) {
+        if (r.pattern === host) return kind;
+        continue;
+      }
+      const hostPart = r.pattern.replace(/\/.*$/, '');
+      const matches = hostPart.startsWith('*.') ? host.endsWith(hostPart.slice(1)) : host === hostPart;
+      if (matches) candidates.push({ kind, wildcard: hostPart.startsWith('*'), length: hostPart.length });
+    }
+  }
+  candidates.sort((a, b) => Number(a.wildcard) - Number(b.wildcard) || b.length - a.length);
+  return candidates[0]?.kind ?? null;
+}
+
+const cfState = (dir) => join(dir, '.fake-cloudflare.json');
+const readCf = (dir) => JSON.parse(readFileSync(cfState(dir), 'utf8'));
+const writeCf = (dir, patch) => writeFileSync(cfState(dir), JSON.stringify({ ...(existsSync(cfState(dir)) ? readCf(dir) : {}), ...patch }));
+const CH_ENV = (dir, extra = {}) => ({ ...CREDS, CLOUDFLARE_API_TOKEN: 'deploy-token', WORCA_CLOUDFLARE: FAKE_CF, FAKE_CLOUDFLARE_STATE: cfState(dir), WORCA_HOSTNAME_TIMEOUT_S: '5', WORCA_HOSTNAME_POLL_S: '0', ...extra });
+
+test('configure: a console on a custom hostname is a route on the instance zone, never a Custom Domain', (t) => {
+  const dir = deployment(t);
+  useCustomHostname(dir);
+  const r = cli(dir, ['configure']);
+  assert.equal(r.status, 0, r.stderr);
+  const configs = { control: jsonc(join(dir, 'wrangler.control.jsonc')), gate: jsonc(join(dir, 'wrangler.gate.jsonc')) };
+  assert.deepEqual(configs.control.env.prod.routes, [{ pattern: 'platform.example.com/*', zone_name: 'example-instances.net' }]);
+  assert.ok(!configs.control.env.prod.routes.some((x) => x.custom_domain), 'no Custom Domain for the console');
+  assert.deepEqual(configs.gate.env.prod.routes.map((x) => x.pattern), ['*.example-instances.net/*', 'example-instances.net', 'www.example-instances.net'], 'the gate keeps its routes');
+  assert.equal(configs.control.env.prod.vars.CONSOLE_TARGET, 'console');
+  assert.equal(configs.gate.env.prod.vars.CONSOLE_TARGET, 'console');
+  assert.equal(configs.control.env.dev.vars.CONSOLE_TARGET, undefined, 'only the environment that uses it');
+  // The console's host reaches the control plane, never the gate; its CNAME target and every
+  // instance reach the gate (which answers "not found" for the target).
+  assert.equal(workerFor('platform.example.com', configs), 'control');
+  assert.equal(workerFor('console.example-instances.net', configs), 'gate');
+  assert.equal(workerFor('abcdefghij.example-instances.net', configs), 'gate');
+  assert.equal(workerFor('example-instances.net', configs), 'gate');
+});
+
+test('configure refuses a reserved target and a console on the instance domain', (t) => {
+  const dir = deployment(t);
+  useCustomHostname(dir);
+  const file = join(dir, 'worca.config.ts');
+  const good = readFileSync(file, 'utf8');
+  writeFileSync(file, good.replace("target: 'console'", "target: 'www'"));
+  let r = cli(dir, ['configure']);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /"www" is a reserved label/);
+  writeFileSync(file, good.replace("appOrigin: 'https://platform.example.com'", "appOrigin: 'https://console.example-instances.net'"));
+  r = cli(dir, ['configure']);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /must not be on the instance domain/);
+});
+
+test('setup: the console custom hostname is created once, its records printed, and a re-run is idempotent', (t) => {
+  const dir = deployment(t);
+  useCustomHostname(dir);
+  writeCf(dir, { activateAfter: 3, cname: { 'platform.example.com': ['console.example-instances.net.'] } });
+  let r = cli(dir, ['setup'], { env: CH_ENV(dir) });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  let cf = readCf(dir);
+  assert.ok(cf.calls.every((c) => c.auth), 'every call carries the token');
+  assert.ok(!readFileSync(cfState(dir), 'utf8').includes('deploy-token'), 'the token is never recorded');
+  assert.deepEqual(cf.dns.map((d) => [d.type, d.name, d.content, d.proxied]), [['AAAA', 'console.example-instances.net', '100::', true]]);
+  assert.equal(cf.fallbackOrigin, 'console.example-instances.net');
+  assert.deepEqual(cf.hostnames.map((h) => [h.hostname, h.ssl.method, h.ssl.type]), [['platform.example.com', 'txt', 'dv']]);
+  // The three records for the other DNS.
+  assert.match(r.stdout, /platform\.example\.com\s+CNAME\s+console\.example-instances\.net/);
+  assert.match(r.stdout, /_cf-custom-hostname\.platform\.example\.com\s+TXT\s+own-/);
+  assert.match(r.stdout, /_acme-challenge\.platform\.example\.com\s+CNAME\s+platform\.example\.com\.abc123def456\.dcv\.cloudflare\.com/);
+  assert.match(r.stdout, /is a CNAME to console\.example-instances\.net/);
+  assert.match(r.stdout, /active, certificate active/);
+  const resources = JSON.parse(readFileSync(join(dir, 'worca.resources.json'), 'utf8'));
+  assert.deepEqual(resources.environments.prod.consoleHostname, {
+    hostname: 'platform.example.com', id: cf.hostnames[0].id, target: 'console.example-instances.net', zoneId: 'zone-instances', status: 'active',
+  });
+  // The hostname exists before the control plane is deployed with its route.
+  const control = jsonc(join(dir, 'wrangler.control.jsonc'));
+  assert.deepEqual(control.env.prod.routes, [{ pattern: 'platform.example.com/*', zone_name: 'example-instances.net' }]);
+
+  const callCount = cf.calls.length;
+  r = cli(dir, ['setup'], { env: CH_ENV(dir) });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  cf = readCf(dir);
+  const again = cf.calls.slice(callCount);
+  assert.deepEqual(again.filter((c) => c.method !== 'GET'), [], `a second run changes nothing: ${again.map((c) => `${c.method} ${c.path}`).join(' | ')}`);
+  assert.equal(cf.hostnames.length, 1);
+  assert.doesNotMatch(r.stdout, /Add these records/, 'an active hostname needs no records');
+});
+
+test('setup: a hostname that is not active yet is resumable; the reminder is listed', (t) => {
+  const dir = deployment(t);
+  useCustomHostname(dir);
+  writeCf(dir, { cnameCode: { 'platform.example.com': 'ENODATA' } });
+  let r = cli(dir, ['setup'], { env: CH_ENV(dir, { WORCA_HOSTNAME_TIMEOUT_S: '0' }) });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /still pending, certificate pending_validation \(custom hostname does not CNAME/);
+  assert.match(r.stdout, /make the record DNS only/, 'a proxied CNAME on another Cloudflare zone is called out');
+  assert.match(r.stdout, /add the DNS records printed above for platform\.example\.com/);
+  assert.match(r.stdout, /_acme-challenge\.platform\.example\.com\s+TXT\s+dcv-/, 'the TXT alternative for DNS without a CNAME at _acme-challenge');
+  let resources = JSON.parse(readFileSync(join(dir, 'worca.resources.json'), 'utf8'));
+  assert.equal(resources.environments.prod.consoleHostname.status, 'pending');
+  assert.equal(JSON.parse(readFileSync(join(dir, '.fake-wrangler.json'), 'utf8')).workers['site-control-prod'].deploys, 2, 'the rest of setup still ran');
+
+  writeCf(dir, { activateAfter: 1 });
+  r = cli(dir, ['setup'], { env: CH_ENV(dir) });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const cf = readCf(dir);
+  assert.equal(cf.hostnames.length, 1, 'resumed, not created again');
+  assert.equal(cf.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/custom_hostnames')).length, 1);
+  resources = JSON.parse(readFileSync(join(dir, 'worca.resources.json'), 'utf8'));
+  assert.equal(resources.environments.prod.consoleHostname.status, 'active');
+});
+
+test('setup: a changed appOrigin replaces the hostname only after the new one is active', (t) => {
+  const dir = deployment(t);
+  useCustomHostname(dir);
+  writeCf(dir, { activateAfter: 1 });
+  let r = cli(dir, ['setup'], { env: CH_ENV(dir) });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const oldId = readCf(dir).hostnames[0].id;
+
+  setAppOrigin(dir, 'https://platform.example.com', 'https://console.example.org');
+  writeCf(dir, { activateAfter: 1000 });
+  r = cli(dir, ['setup'], { env: CH_ENV(dir, { WORCA_HOSTNAME_TIMEOUT_S: '0' }) });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  let cf = readCf(dir);
+  assert.deepEqual(cf.hostnames.map((h) => h.hostname).sort(), ['console.example.org', 'platform.example.com'], 'the old hostname stays while the new one is pending');
+  let saved = JSON.parse(readFileSync(join(dir, 'worca.resources.json'), 'utf8')).environments.prod.consoleHostname;
+  assert.equal(saved.hostname, 'console.example.org');
+  assert.deepEqual(saved.retiring, [{ hostname: 'platform.example.com', id: oldId }]);
+  assert.equal(cf.calls.filter((c) => c.method === 'DELETE').length, 0);
+  assert.deepEqual(jsonc(join(dir, 'wrangler.control.jsonc')).env.prod.routes, [{ pattern: 'console.example.org/*', zone_name: 'example-instances.net' }]);
+
+  writeCf(dir, { activateAfter: 1 });
+  r = cli(dir, ['setup'], { env: CH_ENV(dir) });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  cf = readCf(dir);
+  assert.deepEqual(cf.hostnames.map((h) => h.hostname), ['console.example.org']);
+  assert.match(r.stdout, /removed the replaced custom hostname platform\.example\.com/);
+  saved = JSON.parse(readFileSync(join(dir, 'worca.resources.json'), 'utf8')).environments.prod.consoleHostname;
+  assert.equal(saved.status, 'active');
+  assert.equal(saved.retiring, undefined);
+});
+
+test('setup with a custom hostname: refuses without a token, with Cloudflare for SaaS off, or over a foreign fallback origin', (t) => {
+  const dir = deployment(t);
+  useCustomHostname(dir);
+  let r = cli(dir, ['setup'], { env: CH_ENV(dir, { CLOUDFLARE_API_TOKEN: '' }) });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /set CLOUDFLARE_API_TOKEN/);
+  assert.equal(existsSync(join(dir, '.fake-wrangler.json')) ? JSON.parse(readFileSync(join(dir, '.fake-wrangler.json'), 'utf8')).d1.length : 0, 0, 'nothing created before the refusal');
+
+  writeCf(dir, { saas: false });
+  r = cli(dir, ['setup'], { env: CH_ENV(dir) });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Cloudflare for SaaS must be enabled on that zone first/);
+  assert.equal(readCf(dir).hostnames.length, 0);
+
+  writeCf(dir, { saas: true, fallbackOrigin: 'other.example-instances.net' });
+  r = cli(dir, ['setup'], { env: CH_ENV(dir) });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /doesn't overwrite a fallback origin it didn't set/);
+  assert.equal(readCf(dir).fallbackOrigin, 'other.example-instances.net');
+});

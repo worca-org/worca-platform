@@ -60,6 +60,7 @@ const BROKER_FIXED = {
  * | worca       | WORCA_MAX_PARALLEL       | size.maxParallel (D78)                     |
  * | worca       | WORCA_MAX_PARALLEL_SCRIPTS | size.maxParallelScripts (D78)            |
  * | worca       | WORCA_GH_AS_PERSON       | ghAsPerson, when set (D79)                 |
+ * | worca       | WORCA_BROKER_SYSTEM_BILL_TO | systemBillTo, lower-cased, when set (D83) |
  * | broker      | WORCA_BROKER_MODE, _HOST, _PORT, _UI_PORT, _DATA_DIR | fixed (BROKER_FIXED) |
  * | broker      | WORCA_BROKER_SECRET      | brokerSecret (D68)                         |
  * | broker      | WORCA_BROKER_VAULT_KEY   | brokerVaultKey (D68)                       |
@@ -76,8 +77,11 @@ const BROKER_FIXED = {
  * 1/true/yes/on as on (isTruthy in worca's ui/server.mjs), so '0' is off and an upsert never
  * needs to delete a variable. The three WORCA_EGRESS_* variables are likewise always set and never
  * empty (egress.ts egressVariables), and so are the two WORCA_MAX_PARALLEL* ones (D78).
- * setWorcaSettings changes these later in one write (worcaSettingsVariables) and removes
- * WORCA_EGRESS_ALLOWLIST (the fixed list instances got before D73, never read by worca).
+ * WORCA_BROKER_SYSTEM_BILL_TO is the exception: worca bills any non-empty value, so nobody paying
+ * (D83) is the variable's absence, not a value.
+ * setWorcaSettings changes these later in one write (worcaSettingsVariables) and removes the names
+ * in removedWorcaVariables: WORCA_EGRESS_ALLOWLIST (the fixed list instances got before D73, never
+ * read by worca) and, while nobody pays, WORCA_BROKER_SYSTEM_BILL_TO.
  */
 export function instanceEnvironment(vars: InstanceVariables, brokerHost: string): Record<ServiceKind, Record<string, string>> {
   const jwksUrl = `${vars.identityIssuer.replace(/\/+$/, '')}/.well-known/jwks.json`;
@@ -97,6 +101,7 @@ export function instanceEnvironment(vars: InstanceVariables, brokerHost: string)
       ...egressEnv(vars.egress),
       ...sizeVariables(vars.size),
       ...ghAsPersonEnv(vars),
+      ...systemBillToEnv(vars),
     },
     broker: {
       ...BROKER_FIXED,
@@ -137,6 +142,13 @@ export function ghAsPersonEnv(s: Pick<WorcaSettings, 'ghAsPerson'>): Record<stri
   return s.ghAsPerson ? { WORCA_GH_AS_PERSON: s.ghAsPerson } : {};
 }
 
+/** D83: who pays for background work. Worca compares addresses lower-cased; a blank value is nobody. */
+export const SYSTEM_BILL_TO_VARIABLE = 'WORCA_BROKER_SYSTEM_BILL_TO';
+export function systemBillToEnv(s: Pick<WorcaSettings, 'systemBillTo'>): Record<string, string> {
+  const to = s.systemBillTo?.trim().toLowerCase();
+  return to ? { [SYSTEM_BILL_TO_VARIABLE]: to } : {};
+}
+
 /** D78: worca's parallelism for the instance's compute size. */
 export function sizeVariables(size: WorcaSize): Record<string, string> {
   return { WORCA_MAX_PARALLEL: String(size.maxParallel), WORCA_MAX_PARALLEL_SCRIPTS: String(size.maxParallelScripts) };
@@ -144,11 +156,21 @@ export function sizeVariables(size: WorcaSize): Record<string, string> {
 
 /** What setWorcaSettings writes on the worca service, in one write. */
 export function worcaSettingsVariables(settings: WorcaSettings): Record<string, string> {
-  return { ...remoteAccessVariables(settings), ...egressEnv(settings.egress), ...sizeVariables(settings.size), ...ghAsPersonEnv(settings) };
+  return {
+    ...remoteAccessVariables(settings), ...egressEnv(settings.egress), ...sizeVariables(settings.size), ...ghAsPersonEnv(settings), ...systemBillToEnv(settings),
+  };
 }
 
 /** Before D73 every instance got this fixed list (worca never read it); setWorcaSettings removes it. */
 export const LEGACY_EGRESS_VARIABLE = 'WORCA_EGRESS_ALLOWLIST';
+
+/**
+ * The worca service's variables setWorcaSettings deletes (after its upsert), and then confirms gone:
+ * the pre-D73 allowlist always, WORCA_BROKER_SYSTEM_BILL_TO when nobody pays (D83).
+ */
+export function removedWorcaVariables(settings: Pick<WorcaSettings, 'systemBillTo'>): string[] {
+  return [LEGACY_EGRESS_VARIABLE, ...(SYSTEM_BILL_TO_VARIABLE in systemBillToEnv(settings) ? [] : [SYSTEM_BILL_TO_VARIABLE])];
+}
 
 /**
  * D79: what setGitSettings changes on one service: the variables to upsert (only those whose value

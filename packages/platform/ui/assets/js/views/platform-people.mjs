@@ -7,7 +7,7 @@
 import {
   api, html, icon, p, busy, toast, navigate, initials, plural, relTime, dateShort, dateTime, errorText,
   openModal, closeModal, copyText, protectedAction, hasRole, setHtml, state, ApiError, SIGN_IN_METHOD, $, $$,
-  fieldError, clearFieldErrors, alertBox, showAlert, features,
+  fieldError, clearFieldErrors, alertBox, showAlert, features, brand,
 } from '../core.mjs';
 
 // ---- roles and capabilities (src/control/tenancy/roles.ts) ------------------------------------
@@ -475,7 +475,7 @@ const ACTION_LABEL = {
   'instance.policy_updated': 'Changed an instance’s sign-in policy', 'instance.stopped': 'Stopped an instance for abuse', 'instance.stop_lifted': 'Lifted an abuse stop',
   'instance.create_started': 'Started creating an instance', 'instance.created': 'Instance created', 'instance.create_failed': 'Instance creation failed',
   'instance.renamed': 'Renamed an instance', 'instance.teams_changed': 'Changed which teams can open an instance',
-  'instance.upgrade_started': 'Started an upgrade', 'instance.upgraded': 'Instance upgraded', 'instance.upgrade_rolled_back': 'Upgrade rolled back', 'instance.auto_update_set': 'Changed automatic updates',
+  'instance.upgrade_started': 'Started an upgrade', 'instance.upgraded': 'Instance upgraded', 'instance.upgrade_rolled_back': 'Upgrade rolled back', 'instance.auto_update_set': 'Changed automatic updates', 'instance.keep_running_set': 'Changed keep running',
   'instance.suspended': 'Instance went to sleep', 'instance.delete_started': 'Started deleting an instance', 'instance.deleted': 'Instance deleted', 'instance.op_restarted': 'Restarted a stuck operation',
   'instance.rotate_started': 'Started renewing an instance’s credentials', 'instance.secrets_rotated': 'Instance credentials renewed', 'instances.rotate_all_started': 'Started renewing every instance’s credentials',
   'auth.signed_in': 'Signed in', 'auth.sign_in_failed': 'Sign-in failed', 'auth.signed_out': 'Signed out', 'auth.passkey_added': 'Added a passkey',
@@ -639,7 +639,7 @@ async function renderRoles(ctx) {
   $('#grant', ctx.el).addEventListener('click', () => {
     const m = openModal(html`<h2>Add staff</h2>
       <form class="form" id="g-form" novalidate>
-        <div class="field"><label for="g-mail">Their Worca account's email</label><input class="inp" id="g-mail" type="email" autocomplete="off" spellcheck="false" required placeholder="name@example.com">
+        <div class="field"><label for="g-mail">Their ${brand.product} account's email</label><input class="inp" id="g-mail" type="email" autocomplete="off" spellcheck="false" required placeholder="name@example.com">
           <span class="hint">They need an account first, and a passkey to open the console.</span></div>
         <fieldset class="field pp-fieldset"><legend class="pp-legend">Role</legend><div class="checks">${['support', 'admin', 'superadmin'].map((r) => html`<label class="check"><input type="radio" name="g-role" value="${r}" ${r === 'support' ? 'checked' : ''}><span class="t"><b>${ROLE_LABEL[r]}</b><span>${ROLE_DESC[r]}</span></span></label>`)}</div></fieldset>
         ${alertBox('g-err')}

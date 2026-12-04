@@ -200,6 +200,26 @@ describe('org instances', { skip }, () => {
     await t.close();
   });
 
+  it('detail: keep running (D82) is off for a new instance; the admin turns it on and off, audited', async () => {
+    const t = await pageAs(admin);
+    await t.page.goto(`/o/${orgId}/instances/${inst.id}`);
+    await settled(t.page);
+    const row = t.page.locator('#keep-running-row');
+    assert.match(await row.innerText(), /Keep running[\s\S]*Never sleep for lack of visits/);
+    assert.equal(await t.page.locator('#keep-running').isChecked(), false);
+    await row.click();
+    await t.page.waitForFunction(() => document.querySelector('#keep-running')?.checked && !document.querySelector('#keep-running').disabled);
+    assert.equal(expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}`), 200).json().keepRunning, true);
+    assert.match(await t.page.locator('#sleep-row').innerText(), /Stays awake: Keep running is on/);
+    await t.page.locator('#keep-running-row').click();
+    await t.page.waitForFunction(() => document.querySelector('#keep-running') && !document.querySelector('#keep-running').checked && !document.querySelector('#keep-running').disabled);
+    assert.equal(expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}`), 200).json().keepRunning, false);
+    const { entries } = expectStatus(await admin.get(`/api/orgs/${orgId}/audit?action=instance.keep_running_set`), 200).json();
+    assert.deepEqual(entries.filter((e) => e.targetId === inst.id).map((e) => e.details), [{ enabled: false }, { enabled: true }]);
+    t.assertNoErrors();
+    await t.close();
+  });
+
   it('detail: remote access in Worca (D72): switches, warning, confirmation step, restart, then off again', async () => {
     const api = async () => expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}`), 200);
     const settledOp = async () => {
@@ -314,6 +334,23 @@ describe('org instances', { skip }, () => {
     await t.page.waitForSelector('input[name="gt-gh"]');
     assert.equal(await t.page.locator('#gt-app').isVisible(), false);
     assert.equal(await t.page.locator('#gt-ado-f').isVisible(), false);
+    // An App's private key never stays on screen: once entered it folds into a "ready" row; Replace empties it.
+    const KEY = '-----BEGIN RSA PRIVATE KEY-----\nMIIEsecretsecret\n-----END RSA PRIVATE KEY-----';
+    await t.page.locator('input[name="gt-gh"][value="app"]').check();
+    assert.equal(await t.page.locator('#gt-app-key-set').isVisible(), false);
+    assert.equal(await t.page.locator('#gt-app-key').evaluate((el) => getComputedStyle(el).webkitTextSecurity), 'disc');
+    await t.page.fill('#gt-app-key', KEY);
+    await t.page.locator('#gt-app-key').blur();
+    assert.equal(await t.page.locator('#gt-app-key').isVisible(), false);
+    assert.equal(await t.page.locator('#gt-app-key-set').isVisible(), true);
+    assert.ok(!(await t.page.locator('.modal').innerText()).includes('MIIEsecret'));
+    await t.page.click('#gt-app-key-clear');
+    assert.equal(await t.page.locator('#gt-app-key').isVisible(), true);
+    assert.equal(await t.page.inputValue('#gt-app-key'), '');
+    await t.page.locator('#gt-app-key-file').setInputFiles({ name: 'app.pem', mimeType: 'application/x-pem-file', buffer: Buffer.from(KEY) });
+    await t.page.locator('#gt-app-key-set').waitFor();
+    assert.equal(await t.page.inputValue('#gt-app-key'), KEY);
+    await t.page.locator('input[name="gt-gh"][value="none"]').check();
     await t.page.locator('input[name="gt-az"][value="pat"]').check();
     await t.page.fill('#gt-ado', PAT);
     await t.page.fill('#gt-id-name', 'Acme Worca');
@@ -344,6 +381,59 @@ describe('org instances', { skip }, () => {
     assert.match(await t.page.locator('#gt-ado-f .hint').innerText(), /Stored \(…wxyz\)/);
     assert.ok(!(await t.page.content()).includes(PAT));
     await t.page.click('[data-close]');
+    t.assertNoErrors();
+    await t.close();
+  });
+
+  it('detail: background work (D83): nobody by default, then a member (emailed), who sees it read-only; back to nobody', async () => {
+    const api = async () => expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}`), 200).json();
+    const settledOp = async (since) => {
+      for (let i = 0; i < 60; i++) {
+        const now = await api();
+        if (now.op?.kind === 'reconfigure' && now.op.startedAt >= since && now.op.status !== 'running') return now;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      throw new Error('the reconfigure operation did not finish');
+    };
+    const t = await pageAs(admin);
+    await t.page.goto(`/o/${orgId}/instances/${inst.id}`);
+    await settled(t.page);
+    assert.match(await t.page.locator('#edit-bill-to').innerText(), /Background work is charged to[\s\S]*Nobody\. Work nobody started themselves/);
+    await t.page.click('#edit-bill-to');
+    await t.page.waitForSelector('input[name="bt"]');
+    assert.ok(await t.page.locator('#bt-go').isDisabled(), 'nothing changed yet');
+    // The member (in the instance's team) and the admin are offered; nobody is the current choice.
+    const options = await t.page.locator('#bt-options').innerText();
+    assert.match(options, /Nobody[\s\S]*current/);
+    assert.ok(options.includes(member.email), 'the team member is offered');
+    const before = await mailMark(member.email);
+    const since = Date.now() - 5000;
+    await t.page.locator('#bt-options label', { hasText: member.email }).click();
+    await t.page.click('#bt-go');
+    await t.page.waitForFunction((email) => (document.querySelector('#bill-to-line')?.textContent || '').includes(email), member.email);
+    assert.equal((await settledOp(since)).op.status, 'done');
+    const bt = expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}/bill-to`), 200).json();
+    assert.deepEqual({ userId: bt.billTo.userId, pending: bt.pending }, { userId: member.id, pending: false });
+    await waitForMail(member.email, { after: before, match: (m) => /pay for background work/.test(m.subject) });
+
+    // The member reads it: "You", no dialog.
+    const m = await pageAs(member);
+    await m.page.goto(`/o/${orgId}/instances/${inst.id}`);
+    await settled(m.page);
+    assert.equal(await m.page.locator('#edit-bill-to').count(), 0);
+    assert.match(await m.page.locator('#bill-to-row').innerText(), /Background work is charged to[\s\S]*You/);
+    m.assertNoErrors();
+    await m.close();
+
+    // Back to nobody: no passkey step, Worca restarts.
+    await t.page.reload();
+    await settled(t.page);
+    await t.page.click('#edit-bill-to');
+    await t.page.locator('#bt-options label', { hasText: 'Nobody' }).click();
+    const since2 = Date.now() - 5000;
+    await t.page.click('#bt-go');
+    await t.page.waitForFunction(() => /^Nobody/.test(document.querySelector('#bill-to-line')?.textContent || ''));
+    assert.equal((await settledOp(since2)).op.status, 'done');
     t.assertNoErrors();
     await t.close();
   });
@@ -424,7 +514,7 @@ describe('org instances', { skip }, () => {
     await t.page.goto(`/o/${orgId}/instances/${inst.id}`);
     await settled(t.page);
     assert.equal(await t.page.locator('#inst-name').innerText(), inst.name);
-    for (const sel of ['#rename', '#del', '#edit-teams', '#edit-policy', '#upgrade', '#change-version', '#edit-remote', '#edit-egress', '#edit-git']) assert.equal(await t.page.locator(sel).count(), 0, sel);
+    for (const sel of ['#rename', '#del', '#edit-teams', '#edit-policy', '#upgrade', '#change-version', '#edit-remote', '#edit-egress', '#edit-git', '#edit-bill-to']) assert.equal(await t.page.locator(sel).count(), 0, sel);
     assert.match(await t.page.locator('.inst-sections').innerText(), /Builders/);
     // D79: members' own GitHub, by default; the key page link is theirs to follow.
     assert.match(await t.page.locator('#git-line').innerText(), /Worca clones, pushes and opens pull requests as you once you paste a GitHub token on the key page/);
@@ -434,9 +524,14 @@ describe('org instances', { skip }, () => {
     assert.equal(await t.page.locator('#auto-update-state').innerText(), 'On');
     assert.equal(await t.page.locator('#auto-update-minor').count(), 0);
     assert.equal(await t.page.locator('#auto-update-minor-state').innerText(), 'Off');
+    // Keep running (D82): the state, no switch.
+    assert.equal(await t.page.locator('#keep-running').count(), 0);
+    assert.equal(await t.page.locator('#keep-running-state').innerText(), 'Off');
     assert.match(await t.page.locator('#remote-row').innerText(), /Remote access in Worca[\s\S]*Terminal and actions off/);
     // Outbound network (D73): read-only.
     assert.match(await t.page.locator('#egress-row').innerText(), /Outbound network[\s\S]*Same as the org/);
+    // Who pays for background work (D83): read-only; nobody once the admin set it back.
+    assert.match(await t.page.locator('#bill-to-row').innerText(), /Background work is charged to[\s\S]*Nobody/);
     assert.equal(await t.page.locator('.inst-crumb a').getAttribute('href'), `/o/${orgId}`);
     await shoot(member, `/o/${orgId}/instances/${inst.id}`, 'detail-user');
     t.assertNoErrors();

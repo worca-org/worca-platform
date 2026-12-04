@@ -15,6 +15,10 @@ export class FakeGateRpc extends WorkerEntrypoint {
     if (onlyFrom && !onlyFrom.includes(current)) return;
     states.set(instanceId, { ...(states.get(instanceId) ?? {}), status });
   }
+  async setKeepRunning(instanceId, on) {
+    calls.push(['setKeepRunning', instanceId, on]);
+    states.set(instanceId, { ...(states.get(instanceId) ?? {}), keepRunning: on });
+  }
   async dropSessions(instanceId, filter) { calls.push(['dropSessions', instanceId, filter]); return 0; }
   async heartbeat(instanceId, beat) { calls.push(['heartbeat', instanceId, beat]); }
   async destroy(instanceId) { calls.push(['destroy', instanceId]); states.delete(instanceId); }
@@ -22,7 +26,7 @@ export class FakeGateRpc extends WorkerEntrypoint {
     const s = states.get(instanceId) ?? {};
     // A gate object that can't say (no lastVisit); a thrown error is only logged noise in workerd.
     if (s.unreadable) return { instanceId, status: 'unknown' };
-    return { instanceId, status: s.status ?? 'unknown', sessions: 0, lastVisit: s.lastVisit ?? null, suspendable: null, nextScheduledAt: null, waking: false, alarmAt: null };
+    return { instanceId, status: s.status ?? 'unknown', sessions: 0, lastVisit: s.lastVisit ?? null, suspendable: null, nextScheduledAt: null, waking: false, alarmAt: null, keepRunning: s.keepRunning ?? false };
   }
   /** Tests only: what getState reports (`lastVisit`), or `unreadable: true` for a state without one. */
   async setState(instanceId, patch) { states.set(instanceId, { ...(states.get(instanceId) ?? {}), ...patch }); }

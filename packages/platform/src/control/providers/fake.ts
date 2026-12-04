@@ -61,9 +61,13 @@ export function createFakeCompute(env: Env, fetchImpl: FetchImpl = fetch, settin
       return ref;
     },
     async setWorcaSettings(ref: ComputeRef, settings: WorcaSettings): Promise<void> {
-      // The stub merges variables, like Railway's upsert.
+      // The stub merges variables, like Railway's upsert; who pays (D83) is null when nobody does (removed).
       await call('POST', `/${id(ref)}/variables`, {
-        variables: { terminalRemote: settings.terminalRemote, actionsRemote: settings.actionsRemote, egress: settings.egress, size: settings.size, ...(settings.ghAsPerson ? { ghAsPerson: settings.ghAsPerson } : {}) },
+        variables: {
+          terminalRemote: settings.terminalRemote, actionsRemote: settings.actionsRemote, egress: settings.egress, size: settings.size,
+          ...(settings.ghAsPerson ? { ghAsPerson: settings.ghAsPerson } : {}),
+          systemBillTo: settings.systemBillTo?.trim().toLowerCase() || null,
+        },
       });
     },
     async worcaDeploymentState(ref: ComputeRef): Promise<'running' | 'starting' | 'failed'> {

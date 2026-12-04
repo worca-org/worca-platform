@@ -3,7 +3,7 @@
 import type { Env } from '../env';
 import { auditPlatform } from './audit';
 import { deps } from './deps';
-import { dropGateSessions, orgInstanceIds, userProfile } from './util';
+import { dropGateSessions, orgInstanceIds, releaseBillTo, userProfile } from './util';
 import { deleteSubscriberByEmail } from '../newsletter/core';
 
 /** Statements on tables another module may not have created yet are tried one by one. */
@@ -80,6 +80,7 @@ export async function purgeUser(env: Env, userId: string, actor: { id: string | 
   }
   await deps().keyRing(env).destroyKey({ type: 'user', id: userId });
   await env.DB.prepare('DELETE FROM user WHERE id = ?').bind(userId).run();
+  await releaseBillTo(env, { userId }); // D83: nobody pays from a deleted account
 
   await auditPlatform(env, {
     actorId: actor.id,

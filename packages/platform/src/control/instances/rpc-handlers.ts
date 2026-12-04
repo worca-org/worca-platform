@@ -3,11 +3,15 @@
 import type { Env } from '../env';
 import { startOp } from './api';
 
-/** Suspends only a running instance whose latest heartbeat says it may be suspended. */
+/**
+ * Suspends only a running instance whose latest heartbeat says it may be suspended and that isn't
+ * kept running (D82: checked here too, so a gate object with a stale copy of the switch can't
+ * suspend it).
+ */
 export async function requestSuspend(env: Env, _ctx: ExecutionContext, instanceId: string): Promise<void> {
   const res = await env.DB.prepare(
     `UPDATE instances SET pending_op = 'suspend', updated_at = ?
-      WHERE id = ? AND status = 'running' AND pending_op IS NULL
+      WHERE id = ? AND status = 'running' AND pending_op IS NULL AND keep_running = 0
         AND EXISTS (SELECT 1 FROM heartbeats h WHERE h.instance_id = instances.id AND h.suspendable = 1)`,
   )
     .bind(Date.now(), instanceId)

@@ -135,7 +135,7 @@ function page(c: Context<AppContext>, status: 200 | 400 | 401 | 403 | 410 | 500,
   return c.html(pageDocument(title, `${glyph(name, color)}<h1>${esc(title)}</h1>${body}`, { cardClass: 'center', site: siteOf(c.env) }), status);
 }
 
-const backLink = '<div class="sp-actions"><a class="btn primary" href="/">Back to Worca</a></div>';
+const backLink = (c: Context<AppContext>) => `<div class="sp-actions"><a class="btn primary" href="/">Back to ${esc(siteOf(c.env).productName)}</a></div>`;
 
 const INVALID = 'This link is invalid, has been used, or has expired.';
 
@@ -175,7 +175,7 @@ confirmApp.get('/:id', async (c) => {
     return page(c, 401, 'Sign in to continue', `<p>Sign in with the account that asked for this, then come back to this link.</p><div class="sp-actions"><a class="btn primary" href="/sign-in?next=${esc(encodeURIComponent(back))}">Sign in</a></div>`);
   }
   const row = await loadValid(c.env, id, token, Date.now());
-  if (!row) return page(c, 410, 'Link not valid', `<p>${INVALID}</p>${backLink}`);
+  if (!row) return page(c, 410, 'Link not valid', `<p>${INVALID}</p>${backLink(c)}`);
   if (row.user_id !== user.id) return page(c, 403, 'Not your link', '<p>Only the person who asked for this can confirm it.</p>');
   const reg = registry.get(row.action);
   const { summary } = await readPayload(c.env, row);
@@ -217,7 +217,7 @@ confirmApp.post('/:id', async (c) => {
   const token = await tokenFromBody(c);
   const now = Date.now();
   const row = await loadValid(c.env, id, token, now);
-  if (!row) return page(c, 410, 'Link not valid', `<p>${INVALID}</p>${backLink}`);
+  if (!row) return page(c, 410, 'Link not valid', `<p>${INVALID}</p>${backLink(c)}`);
   if (row.user_id !== user.id) return page(c, 403, 'Not your link', '<p>Only the person who asked for this can confirm it.</p>');
   const reg = registry.get(row.action);
   if (!reg) return page(c, 400, 'Unknown action', '<p>This action is no longer available.</p>');
@@ -235,7 +235,7 @@ confirmApp.post('/:id', async (c) => {
   )
     .bind(now, row.id, now, row.token_hash, user.id)
     .first();
-  if (!claimed) return page(c, 410, 'Link not valid', `<p>${INVALID}</p>${backLink}`);
+  if (!claimed) return page(c, 410, 'Link not valid', `<p>${INVALID}</p>${backLink(c)}`);
 
   // Collected before the handler runs: org deletion removes the memberships (D30 notification).
   const others = row.org_id ? (await tenantAdminIds(c.env, row.org_id)).filter((u) => u !== user.id) : [];
@@ -252,5 +252,5 @@ confirmApp.post('/:id', async (c) => {
   if (others.length > 0) {
     await notifyUsers(c.env, others, `${reg.label}: confirmed`, `A tenant admin of your organization confirmed this action:\n\n${summary}`);
   }
-  return page(c, 200, 'Done', `<p>${esc(reg.label)}: confirmed.</p>${backLink}`);
+  return page(c, 200, 'Done', `<p>${esc(reg.label)}: confirmed.</p>${backLink(c)}`);
 });

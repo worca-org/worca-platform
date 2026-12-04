@@ -88,7 +88,10 @@ export function gitModal({ inst, git: g, path, href, name, reload, alive, alert 
       </div></fieldset>
       <div id="gt-app" class="stack">
         <div class="field"><label for="gt-app-id">App ID</label><input class="inp" id="gt-app-id" inputmode="numeric" autocomplete="off" value="${app?.appId || ''}"></div>
-        <div class="field"><label for="gt-app-key">Private key</label><textarea class="inp eg-list" id="gt-app-key" rows="4" spellcheck="false" autocomplete="off" placeholder="-----BEGIN RSA PRIVATE KEY-----"></textarea>
+        <div class="field"><label for="gt-app-key">Private key</label><textarea class="inp eg-list secret-area" id="gt-app-key" rows="4" spellcheck="false" autocomplete="off" placeholder="-----BEGIN RSA PRIVATE KEY-----"></textarea>
+          <div class="row" id="gt-app-key-set" hidden>${icon('key')}<div class="t"><b>Private key ready to save</b><span>Hidden; GitHub checks it when you save.</span></div>
+            <div class="r"><button type="button" class="btn sm ghost" id="gt-app-key-clear">Replace</button></div></div>
+          <label class="btn sm" id="gt-app-key-pick">Choose the .pem file<input type="file" id="gt-app-key-file" accept=".pem,.key,text/plain" hidden></label>
           <span class="hint">${app ? stored(app.appName || app.appSlug, app.setAt) : "The .pem file from the App's page, Private keys › Generate a private key."}</span></div>
         <div class="field"><label for="gt-app-inst">Installation ID <span class="opt">optional</span></label><input class="inp" id="gt-app-inst" inputmode="numeric" autocomplete="off" value="${app?.installationId || ''}">
           <span class="hint">Leave empty and Worca finds it from each repository.</span></div>
@@ -153,6 +156,27 @@ export function gitModal({ inst, git: g, path, href, name, reload, alive, alert 
   };
   for (const el of $$('input[type=radio], #gt-app-signin', m)) el.addEventListener('change', sync);
   sync();
+
+  // The private key is never left on screen: masked while typed (where the browser can), and once
+  // pasted or read from the file the field folds into a "ready" row. Replace empties it.
+  const key = $('#gt-app-key', m);
+  const showKey = (shown) => {
+    key.hidden = !shown;
+    $('#gt-app-key-pick', m).hidden = !shown;
+    $('#gt-app-key-set', m).hidden = shown;
+  };
+  const foldKey = () => { if (key.value.trim()) showKey(false); };
+  key.addEventListener('paste', () => setTimeout(foldKey));
+  key.addEventListener('blur', foldKey);
+  $('#gt-app-key-clear', m).addEventListener('click', () => { key.value = ''; showKey(true); key.focus(); });
+  $('#gt-app-key-file', m).addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    key.value = file.size <= 16384 ? await file.text() : '';
+    if (key.value.trim()) showKey(false);
+    else fieldError(key, REFUSED.git_private_key_invalid);
+  });
   showAlert($('#gt-err-pick', m), alert);
 
   /** The wanted state; empty secret fields keep what is stored. */
@@ -194,6 +218,7 @@ export function gitModal({ inst, git: g, path, href, name, reload, alive, alert 
       const field = x instanceof ApiError ? FIELD_IDS[x.body?.field] : null;
       if (m.isConnected && field && REFUSED[x.code]) {
         back();
+        if (field === 'gt-app-key') { key.value = ''; showKey(true); }
         fieldError($(`#${field}`, m), REFUSED[x.code]);
         return;
       }

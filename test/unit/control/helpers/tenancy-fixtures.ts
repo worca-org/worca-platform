@@ -153,6 +153,9 @@ export function installFakes(): Fakes {
         fakes.instanceCalls.push(['deleteInstanceNow', id, input]);
         await e.DB.prepare('DELETE FROM instances WHERE id = ?').bind(id).run();
       },
+      async releaseBillTo() {
+        return 0; // D83: covered by instances-bill-to.test.ts against the real instances module
+      },
     },
     fetch: async (input) => {
       const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);

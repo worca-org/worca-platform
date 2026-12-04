@@ -34,7 +34,32 @@ const origin = httpUrl.refine((u) => new URL(u).origin === u, 'an origin: scheme
 const email = z.email();
 /** `Name <address>` or a bare address, as Resend takes it. */
 const sender = z.string().regex(/^([^<>]+ <[^<>\s]+@[^<>\s]+>|[^<>\s]+@[^<>\s]+)$/, 'an address or "Name <address>"');
+/** One DNS label: lowercase letters, digits and inner dashes. */
+const dnsLabel = z.string().regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, 'one DNS label: lowercase letters, digits and dashes');
 const image = z.string().regex(/^[a-z0-9][a-z0-9._\/-]*(:[0-9]+)?(\/[a-z0-9._-]+)*(:[A-Za-z0-9._-]+)?$/, 'an image reference');
+
+/**
+ * Labels under the instance domain that are never an instance (D10). The console's custom-hostname
+ * target (D81) joins them per environment: reservedLabels() is the full list.
+ */
+export const RESERVED_SLUGS: readonly string[] = ['www', 'api', 'status', 'mail'];
+
+/**
+ * How the console's hostname reaches the control plane (D81). `zone` (default): a Workers Custom
+ * Domain on the console's own zone, which must be in the platform's Cloudflare account.
+ * `custom-hostname`: the console's hostname is a Cloudflare for SaaS custom hostname of the instance
+ * zone, CNAMEd from the operator's own DNS to `<target>.<instanceDomain>`, and served by a Worker route.
+ */
+const consoleSchema = z.discriminatedUnion('via', [
+  z.object({ via: z.literal('zone') }).strict(),
+  z
+    .object({
+      via: z.literal('custom-hostname'),
+      /** The CNAME target's label inside the instance domain: `console` = console.<instanceDomain>. Reserved: no instance gets it. */
+      target: dnsLabel.default('console'),
+    })
+    .strict(),
+]);
 
 /** Per-environment settings: domains and where things run. */
 const environmentSchema = z
@@ -56,8 +81,26 @@ const environmentSchema = z
     providers: z.lazy(() => providersSchema.partial()).optional(),
     /** The local stub instance server the fake compute provider talks to. */
     stubAdminUrl: httpUrl.optional(),
+    /** How the console's hostname is attached (D81); default `{ via: 'zone' }`. */
+    console: consoleSchema.default({ via: 'zone' }),
   })
-  .strict();
+  .strict()
+  .superRefine((e, ctx) => {
+    const app = new URL(e.appOrigin).hostname.toLowerCase();
+    const domain = e.instanceDomain.toLowerCase();
+    // D7: on the instance domain the console would be the same site as every instance.
+    if (app === domain || app.endsWith(`.${domain}`)) {
+      ctx.addIssue({ code: 'custom', path: ['appOrigin'], message: `the console must not be on the instance domain (${domain}): instances would be the same site as the console (D7)` });
+    }
+    if (e.console.via === 'custom-hostname') {
+      if (RESERVED_SLUGS.includes(e.console.target)) {
+        ctx.addIssue({ code: 'custom', path: ['console', 'target'], message: `"${e.console.target}" is a reserved label (D10: ${RESERVED_SLUGS.join(', ')}); pick another, e.g. "console"` });
+      }
+      if (!e.local && new URL(e.appOrigin).protocol !== 'https:') {
+        ctx.addIssue({ code: 'custom', path: ['appOrigin'], message: 'a console on a custom hostname is served over https' });
+      }
+    }
+  });
 
 const providersSchema = z
   .object({
@@ -95,12 +138,15 @@ export const platformConfigSchema = z
     branding: z
       .object({
         /**
-         * The product name in page titles, the logo's text alternative and mail; default "Worca"
-         * (the product being hosted). The logo, mark, favicon and colours come from the
+         * The product name in page titles and headings, the console, the logo's text alternative
+         * and mail; default "Worca" (the product being hosted). The logo, mark, favicon and colours come from the
          * deployment's branding/ folder (docs/branding.md).
          */
         productName: z.string().min(1).max(40).optional(),
-        /** The hosted service in page footers; default "<productName> hosted". */
+        /**
+         * The hosted service in page footers (default "<productName> hosted") and in the
+         * access-request and newsletter texts (default "hosted <productName>").
+         */
         serviceName: z.string().min(1).max(60).optional(),
         /** Pixel size the mail logo (branding/mail-logo-*.png) is shown at; default 148×44. */
         mailLogoSize: z.object({ width: z.number().int().min(16).max(600), height: z.number().int().min(16).max(200) }).strict().optional(),
@@ -205,6 +251,11 @@ function environment(config: PlatformConfig, env: Environment): EnvironmentConfi
   return e;
 }
 
+/** The console's custom-hostname target label of an environment (D81), or undefined in `zone` mode. */
+export function consoleTarget(e: Pick<EnvironmentConfig, 'console'>): string | undefined {
+  return e.console.via === 'custom-hostname' ? e.console.target : undefined;
+}
+
 /** The modules a deployment turns on, in a fixed order, as the FEATURES var; unset when none is on. */
 export const FEATURE_NAMES = ['newsletter', 'accessRequests', 'tiers'] as const;
 export type FeatureName = (typeof FEATURE_NAMES)[number];
@@ -235,6 +286,8 @@ export function wranglerVars(config: PlatformConfig, env: Environment): { contro
     LOCAL_DEV: e.local ? '1' : undefined,
     APP_ORIGIN: e.appOrigin,
     INSTANCE_DOMAIN: e.instanceDomain,
+    // D81: reserved under INSTANCE_DOMAIN, never an instance; set only in custom-hostname mode.
+    CONSOLE_TARGET: consoleTarget(e),
   };
   const control = set(
     {},

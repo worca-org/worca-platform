@@ -128,6 +128,18 @@ export async function dropGateSessions(env: Env, instanceIds: string[], userId: 
   }
 }
 
+/**
+ * D83: after a change that can remove someone from instances, nobody who left keeps paying for
+ * their background work. Never throws (the instances cron is the backstop).
+ */
+export async function releaseBillTo(env: Env, input: { userId?: string; instanceIds?: string[] }): Promise<void> {
+  try {
+    await deps().instances.releaseBillTo(env, input);
+  } catch (err) {
+    console.error(JSON.stringify({ at: 'releaseBillTo', message: (err as Error).message }));
+  }
+}
+
 /** Emails a list of users; failures are logged, never thrown (notifications follow the change). */
 export async function notifyUsers(env: Env, userIds: string[], subject: string, text: string): Promise<void> {
   for (const id of userIds) {

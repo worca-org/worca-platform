@@ -19,7 +19,7 @@ export const HeartbeatSchema = z.object({
   suspendable: z.boolean(),
 }) satisfies z.ZodType<HeartbeatBody>;
 
-type BeatRow = Pick<InstanceRow, 'id' | 'status' | 'pending_op' | 'target_version'>;
+type BeatRow = Pick<InstanceRow, 'id' | 'status' | 'pending_op' | 'target_version'> & Partial<Pick<InstanceRow, 'keep_running'>>;
 
 /**
  * The status a beat moves the instance to. `creating` → running on the first beat (the create
@@ -77,7 +77,9 @@ export async function recordHeartbeat(
   // Workflow registered the hosts as the first beat arrived). Only that move: a stop,
   // suspension or deletion racing this beat must never be overridden back to running.
   else if (row.status === 'running') await gate(env).setStatus(row.id, 'running', ['creating']);
-  await gate(env).heartbeat(row.id, { suspendable: beat.suspendable, nextScheduledAt: beat.nextScheduledAt });
+  // D82: the switch as stored rides along, so a gate object that missed a change catches up.
+  const keepRunning = row.keep_running === undefined ? {} : { keepRunning: !!row.keep_running };
+  await gate(env).heartbeat(row.id, { suspendable: beat.suspendable, nextScheduledAt: beat.nextScheduledAt, ...keepRunning });
   return { ignored: false, status: transitioned ? to : row.status, transitioned };
 }
 
@@ -91,7 +93,7 @@ heartbeatApp.post('/', async (c) => {
   // heartbeat_cred_prev_until: a failed rotation must not leave a possibly leaked credential working.
   const hash = await sha256Hex(m[1]!);
   const row = await c.env.DB.prepare(
-    `SELECT id, status, pending_op, target_version, heartbeat_cred_hash = ?1 AS is_current, heartbeat_cred_hash_prev IS NOT NULL AS has_prev
+    `SELECT id, status, pending_op, target_version, keep_running, heartbeat_cred_hash = ?1 AS is_current, heartbeat_cred_hash_prev IS NOT NULL AS has_prev
        FROM instances WHERE heartbeat_cred_hash = ?1 OR (heartbeat_cred_hash_prev = ?1 AND heartbeat_cred_prev_until > ?2)`,
   )
     .bind(hash, Date.now())

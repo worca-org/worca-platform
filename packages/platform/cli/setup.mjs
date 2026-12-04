@@ -2,12 +2,14 @@
 // again. Each step finds what exists before it creates anything; generated secrets are made only
 // when neither .secrets.env nor the Worker has them.
 //   1. D1 database and both KV namespaces, found by name or created; ids into worca.resources.json
-//   2. wrangler configs from worca.config.ts
+//   2. wrangler configs from worca.config.ts; with console.via 'custom-hostname' (D81), the console's
+//      custom hostname on the instance zone (console-hostname.mjs)
 //   3. migrations
 //   4. secrets: the six generated ones, then the provider credentials (asked, or from the env)
 //   5. the gate, then the control plane
 //   6. how to become the first superadmin, and what's left by hand
 import { resourceNames } from '../dist/index.js';
+import { ensureConsoleHostname, requireApiToken } from './console-hostname.mjs';
 import { kvTitles, readResources, writeResources, writeWranglerConfigs } from './deployment.mjs';
 import { applyMigrations, buildAssets, deployWorker, pickRemoteEnv } from './deploy.mjs';
 import { CORE_SECRETS } from './keys.mjs';
@@ -54,7 +56,8 @@ export async function setup(dir, { env: wanted } = {}) {
   const { config, env } = await pickRemoteEnv(dir, wanted);
   const names = resourceNames(config, env);
   const titles = kvTitles(config, env);
-  const report = { created: [], generated: [], uploaded: [], missing: [] };
+  const report = { created: [], generated: [], uploaded: [], missing: [], console: null };
+  requireApiToken(config.environments[env]); // before anything is created, not halfway
 
   step('Cloudflare login');
   const who = await wrangler(['whoami'], { cwd: dir, capture: true });
@@ -71,6 +74,12 @@ export async function setup(dir, { env: wanted } = {}) {
   writeResources(dir, resources);
   await writeWranglerConfigs(dir);
   console.log('  wrote worca.resources.json, wrangler.control.jsonc, wrangler.gate.jsonc');
+
+  // Before the deploys: the control plane's route on the instance zone names this hostname.
+  if (config.environments[env].console.via === 'custom-hostname' || resources.environments[env].consoleHostname) {
+    step(`console hostname of ${env}`);
+    report.console = await ensureConsoleHostname(dir, { config, env, resources });
+  }
 
   // Before any Worker exists: a Worker deployed for its secrets below already finds its tables.
   await applyMigrations(dir, config, env);
@@ -144,7 +153,13 @@ export async function setup(dir, { env: wanted } = {}) {
     npm run admin -- you@example.com
   then sign in at ${e.appOrigin}/sign-in with that address.
 
-  Still to do by hand (docs/deploy.md in github.com/worca-org/worca-platform):
+  Still to do by hand (docs/deploy.md in github.com/worca-org/worca-platform):${
+    report.console?.status === 'pending'
+      ? `
+    - add the DNS records printed above for ${new URL(e.appOrigin).hostname}, then run npm run setup again (the
+      console answers once its custom hostname is active)`
+      : ''
+  }
     - verify the mail sender's domain at Resend (${config.mail.from})
     - request ${e.instanceDomain} on the Public Suffix List (D12: until it is listed, the gate alone
       keeps instances apart)`);

@@ -344,6 +344,7 @@ describe('applying it on the worca service', () => {
       egress: { mode: 'allow', allow: `${P},.github.com`, deny: 'gist.github.com' },
       size: { cpu: 2, memoryMb: 4096, maxParallel: 4, maxParallelScripts: 2 },
       ghAsPerson: 'prefer', // D79: members' own GitHub by default
+      systemBillTo: null, // D83: nobody pays for background work by default
     });
     expect(await instanceRow(i.id)).toMatchObject({ pending_op: null, egress_pending: 0 });
   });

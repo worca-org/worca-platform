@@ -132,6 +132,7 @@ function auditText(e, n) {
     case 'instance.upgrade_rolled_back': return html`The upgrade of ${inst()} was rolled back`;
     case 'instance.auto_update_set': return d.mode === 'off' ? html`Turned automatic updates of ${inst()} off`
       : html`Set automatic updates of ${inst()} to ${d.mode === 'minor' ? 'micro and minor releases' : 'micro releases'}`;
+    case 'instance.keep_running_set': return d.enabled ? html`Set ${inst()} to keep running` : html`Let ${inst()} sleep when idle again`;
     case 'instance.suspended': return html`${inst()} fell asleep`;
     case 'instance.delete_started': return html`Started deleting ${inst()}`;
     case 'instance.deleted': return html`Deleted ${inst()}`;
@@ -164,7 +165,7 @@ function auditText(e, n) {
 
 function actorName(e, n) {
   if (e.actorScope === 'system' || (!e.actorId && e.actorScope !== 'platform')) return 'System';
-  if (e.actorScope === 'platform') return e.actorId ? 'Worca support' : 'Worca';
+  if (e.actorScope === 'platform') return e.actorId ? `${brand.product} support` : brand.product;
   const name = n.person(e.actorId);
   return name === 'someone' ? 'Someone' : name === 'a member' ? 'A member' : name;
 }
@@ -205,7 +206,7 @@ function needsYou(ctx, sum, instances, invitations, orgPath) {
     items.push(html`<a class="row click" href="${instPath(i.id)}"><span class="g red">${icon('alert')}</span><div class="t"><b>${i.name || 'An instance'} didn't finish setting up</b><span>Delete it, or look at what happened</span></div><div class="r">${icon('chev')}</div></a>`);
   }
   for (const i of instances.filter((x) => x.status === 'stopped')) {
-    items.push(html`<a class="row click" href="${instPath(i.id)}"><span class="g red">${icon('stop')}</span><div class="t"><b>${i.name || 'An instance'} was stopped by the platform</b><span>Contact Worca support to have it started again</span></div><div class="r">${icon('chev')}</div></a>`);
+    items.push(html`<a class="row click" href="${instPath(i.id)}"><span class="g red">${icon('stop')}</span><div class="t"><b>${i.name || 'An instance'} was stopped by the platform</b><span>Contact ${brand.product} support to have it started again</span></div><div class="r">${icon('chev')}</div></a>`);
   }
   for (const d of sum.instances.degraded || []) {
     const since = d.healthSince ? `Health degraded since ${relTime(d.healthSince)}` : 'Health degraded';
@@ -227,7 +228,7 @@ function needsYou(ctx, sum, instances, invitations, orgPath) {
   }
   const lim = sum.instances.limit;
   if (lim && sum.instances.total >= lim) {
-    items.push(html`<a class="row click" href="${orgPath}/settings"><span class="g slate">${icon('server')}</span><div class="t"><b>Every instance your plan allows is in use</b><span>${sum.instances.total} of ${lim} · delete one, or ask Worca support for a bigger plan</span></div><div class="r">${icon('chev')}</div></a>`);
+    items.push(html`<a class="row click" href="${orgPath}/settings"><span class="g slate">${icon('server')}</span><div class="t"><b>Every instance your plan allows is in use</b><span>${sum.instances.total} of ${lim} · delete one, or ask ${brand.product} support for a bigger plan</span></div><div class="r">${icon('chev')}</div></a>`);
   }
   const mlim = sum.members.limit;
   if (mlim && sum.members.count + sum.invitations.open >= mlim) {

@@ -58,6 +58,76 @@ describe('idle alarm (D27)', () => {
   });
 });
 
+describe('keep running (D82)', () => {
+  /** Pretends "Keep running" last changed `ago` seconds back. */
+  async function switchedAgo(i: Instance, ago: number): Promise<void> {
+    await runInDurableObject(stub(i), (o) => {
+      (o as unknown as { meta: { keepRunningAt: number | null } }).meta.keepRunningAt = Date.now() - ago * 1000;
+    });
+  }
+
+  it('on: the idle alarm is dropped and an idle, suspendable instance is never suspended', async () => {
+    await stub(inst).heartbeat(inst.instanceId, { suspendable: true, nextScheduledAt: null });
+    expect((await stub(inst).getState()).alarmAt).not.toBeNull();
+    await stub(inst).setKeepRunning(inst.instanceId, true);
+    expect(await stub(inst).getState()).toMatchObject({ keepRunning: true, alarmAt: null });
+    await ageBy(inst, 86_401 * 7);
+    await runDurableObjectAlarm(stub(inst)); // an alarm that was already due still does nothing
+    expect(await callsNamed('requestSuspend')).toEqual([]);
+    expect((await stub(inst).getState()).alarmAt).toBeNull();
+  });
+
+  it('off again: a full idle period from the switch, not from the last visit', async () => {
+    await stub(inst).heartbeat(inst.instanceId, { suspendable: true, nextScheduledAt: null });
+    await stub(inst).setKeepRunning(inst.instanceId, true);
+    await ageBy(inst, 86_401 * 7);
+    await stub(inst).setKeepRunning(inst.instanceId, false);
+    const { alarmAt, keepRunning } = await stub(inst).getState();
+    expect(keepRunning).toBe(false);
+    expect(Math.abs(alarmAt! - (Date.now() + 86_400_000))).toBeLessThan(5_000);
+    await runDurableObjectAlarm(stub(inst));
+    expect(await callsNamed('requestSuspend')).toEqual([]);
+    // A day after the switch it sleeps as before.
+    await switchedAgo(inst, 86_401);
+    await runDurableObjectAlarm(stub(inst));
+    expect(await callsNamed('requestSuspend')).toEqual([['requestSuspend', inst.instanceId]]);
+  });
+
+  it('the same value again changes nothing', async () => {
+    await stub(inst).setKeepRunning(inst.instanceId, false);
+    const before = (await stub(inst).getState()).alarmAt;
+    await stub(inst).setKeepRunning(inst.instanceId, false);
+    expect((await stub(inst).getState()).alarmAt).toBe(before);
+  });
+
+  it('a heartbeat carries the switch; one without it leaves it alone', async () => {
+    await stub(inst).heartbeat(inst.instanceId, { suspendable: true, nextScheduledAt: null, keepRunning: true });
+    expect(await stub(inst).getState()).toMatchObject({ keepRunning: true, alarmAt: null });
+    await stub(inst).heartbeat(inst.instanceId, { suspendable: true, nextScheduledAt: null });
+    expect(await stub(inst).getState()).toMatchObject({ keepRunning: true, alarmAt: null });
+    await stub(inst).heartbeat(inst.instanceId, { suspendable: true, nextScheduledAt: null, keepRunning: false });
+    expect((await stub(inst).getState()).alarmAt).not.toBeNull();
+  });
+
+  it('suspended: wakes nothing, keeps the scheduled-run alarm; after the wake it stays running', async () => {
+    const next = now() + 7_200;
+    await stub(inst).heartbeat(inst.instanceId, { suspendable: true, nextScheduledAt: next });
+    await stub(inst).setStatus(inst.instanceId, 'suspended');
+    await stub(inst).setKeepRunning(inst.instanceId, true);
+    expect(await callsNamed('requestWake')).toEqual([]);
+    expect(await stub(inst).getState()).toMatchObject({ status: 'suspended', keepRunning: true, waking: false, alarmAt: (next - 600) * 1000 });
+    await stub(inst).setStatus(inst.instanceId, 'running'); // the next wake completed
+    expect((await stub(inst).getState()).alarmAt).toBeNull();
+  });
+
+  it('stopped: stays stopped, no alarm', async () => {
+    await stub(inst).setStatus(inst.instanceId, 'stopped');
+    await stub(inst).setKeepRunning(inst.instanceId, true);
+    expect(await stub(inst).getState()).toMatchObject({ status: 'stopped', keepRunning: true, alarmAt: null });
+    expect(await callsNamed('requestWake')).toEqual([]);
+  });
+});
+
 describe('schedule wake (D56)', () => {
   it('suspended with a scheduled run: alarm 10 minutes before it', async () => {
     const next = now() + 7_200;
@@ -127,7 +197,9 @@ describe('GateRpc', () => {
     await stub(inst).createSession(inst.instanceId, 'u1', 'c1');
     await rpc().setStatus(inst.instanceId, 'upgrading');
     await rpc().heartbeat(inst.instanceId, { suspendable: false, nextScheduledAt: null });
-    expect(await rpc().getState(inst.instanceId)).toMatchObject({ instanceId: inst.instanceId, status: 'upgrading', sessions: 1, suspendable: false });
+    expect(await rpc().getState(inst.instanceId)).toMatchObject({ instanceId: inst.instanceId, status: 'upgrading', sessions: 1, suspendable: false, keepRunning: false });
+    await rpc().setKeepRunning(inst.instanceId, true);
+    expect((await rpc().getState(inst.instanceId)).keepRunning).toBe(true);
     expect(await rpc().dropSessions(inst.instanceId, { userId: 'u1' })).toBe(1);
     await rpc().destroy(inst.instanceId);
     expect((await rpc().getState(inst.instanceId)).status).toBe('unknown');

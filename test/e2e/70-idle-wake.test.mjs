@@ -1,11 +1,12 @@
-// (g) Idle suspend and wake (D27, D47, D48, D56; instance-lifecycle.md "Suspend and wake").
+// (g) Idle suspend and wake (D27, D47, D48, D56; instance-lifecycle.md "Suspend and wake"), and
+// "Keep running" (D82).
 // Needs E2E_FAST=1 for both `npm run dev` and the tests: IDLE_SECONDS=20, RECHECK_SECONDS=10,
 // SCHEDULE_WAKE_LEAD_SECONDS=30.
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { skipUnlessUp, IDLE_SECONDS, GATE_PORT } from './lib/config.mjs';
 import {
-  eventually, expectStatus, getInstance, instanceFetch, instanceFixture, setStubReport, signInToInstance, sleep, stubAdmin, stubInstance, waitForStatus,
+  eventually, expectStatus, gateState, getInstance, instanceFetch, instanceFixture, setStubReport, signInToInstance, sleep, stubAdmin, stubInstance, waitForStatus,
 } from './lib/flows.mjs';
 
 const skip = await skipUnlessUp({ needFast: true });
@@ -67,5 +68,48 @@ describe('idle suspend and wake', { skip }, () => {
     const woke = await waitForStatus(admin, orgId, inst.id, 'running', (nextScheduledAt - Math.floor(Date.now() / 1000) + 60) * 1000);
     assert.ok(Date.now() / 1000 < nextScheduledAt, `woke before the scheduled run (${woke.status})`);
     await setStubReport(inst.id, { nextScheduledAt: null });
+  });
+});
+
+describe('keep running (D82)', { skip }, () => {
+  let fx;
+  before(async () => {
+    fx = await instanceFixture('keep');
+  });
+
+  it('an idle, suspendable instance kept running is never suspended; switched off, it sleeps a full idle period later', async () => {
+    const { admin, orgId, inst } = fx;
+    const path = `/api/orgs/${orgId}/instances/${inst.id}/keep-running`;
+    expectStatus(await admin.put(path, { enabled: true }), 200, 'keep running on');
+    await setStubReport(inst.id, { suspendable: true, pipelines: {} });
+    expectStatus(await stubAdmin('POST', `/${inst.id}/heartbeat`), 200, 'beat now');
+    const gs = await gateState(inst.id);
+    if (gs) {
+      assert.equal(gs.keepRunning, true);
+      assert.equal(gs.alarmAt, null, 'no idle alarm');
+    }
+    await sleep((IDLE_SECONDS + RECHECK_SECONDS * 2) * 1000);
+    assert.equal((await getInstance(admin, orgId, inst.id)).status, 'running');
+    assert.equal((await stubInstance(inst.id)).state, 'running');
+
+    const offAt = Date.now();
+    expectStatus(await admin.put(path, { enabled: false }), 200, 'keep running off');
+    const asleep = await waitForStatus(admin, orgId, inst.id, 'suspended', SUSPEND_TIMEOUT);
+    assert.equal(asleep.keepRunning, false);
+    assert.ok(Date.now() - offAt >= IDLE_SECONDS * 1000, 'not before a full idle period after the switch');
+  });
+
+  it('turned on while asleep: wakes nothing; once woken, it stays running', async () => {
+    const { admin, orgId, inst, member } = fx;
+    if ((await getInstance(admin, orgId, inst.id)).status !== 'suspended') {
+      await waitForStatus(admin, orgId, inst.id, 'suspended', SUSPEND_TIMEOUT);
+    }
+    expectStatus(await admin.put(`/api/orgs/${orgId}/instances/${inst.id}/keep-running`, { enabled: true }), 200, 'keep running on');
+    await sleep(5_000);
+    assert.equal((await getInstance(admin, orgId, inst.id)).status, 'suspended', 'the switch alone wakes nothing');
+    await signInToInstance(member, inst.host); // a visit wakes it
+    await waitForStatus(admin, orgId, inst.id, 'running', 60_000);
+    await sleep((IDLE_SECONDS + RECHECK_SECONDS * 2) * 1000);
+    assert.equal((await getInstance(admin, orgId, inst.id)).status, 'running');
   });
 });

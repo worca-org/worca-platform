@@ -13,7 +13,7 @@ import {
   DATA_MOUNT_PATH,
   gitDiff,
   instanceEnvironment,
-  LEGACY_EGRESS_VARIABLE,
+  removedWorcaVariables,
   rotatedVariables,
   worcaSettingsVariables,
 } from './instance-env';
@@ -628,12 +628,16 @@ export function createRailwayProvider(
       await gql('variableCollectionUpsert', VARIABLES_UPSERT, { input: { ...target, variables: want, skipDeploys: true } });
       // D78: the compute size's ceiling; the next worca deployment (restart, wake, upgrade) runs with it.
       await gql('serviceInstanceLimitsUpdate', LIMITS_UPDATE, { input: limitsInput(target.serviceId, target.environmentId, settings.size) });
-      // Then the pre-D73 allowlist goes. Already gone (every apply after the first) is an error we
-      // expect; whether it is really gone is checked below.
-      try {
-        await gql('variableDelete', VARIABLE_DELETE, { input: { ...target, name: LEGACY_EGRESS_VARIABLE } });
-      } catch (err) {
-        console.log(JSON.stringify({ at: 'railway.setWorcaSettings', note: 'legacy variable not deleted', message: (err as Error).message.slice(0, 200) }));
+      // Then the names no longer wanted go: the pre-D73 allowlist, and who pays for background work
+      // when nobody does (D83). Already gone (the usual case) is an error we expect; whether each is
+      // really gone is checked below.
+      const remove = removedWorcaVariables(settings);
+      for (const name of remove) {
+        try {
+          await gql('variableDelete', VARIABLE_DELETE, { input: { ...target, name } });
+        } catch (err) {
+          console.log(JSON.stringify({ at: 'railway.setWorcaSettings', note: 'variable not deleted', name, message: (err as Error).message.slice(0, 200) }));
+        }
       }
       // Read back: the next deploy runs with what Railway holds, so confirm it is exactly what was
       // meant, or fail (the settings stay pending, the operation shows as failed). Only names are
@@ -641,7 +645,7 @@ export function createRailwayProvider(
       const data = await gql<{ variables: Record<string, string> | null }>('variables', VARIABLES_READ, target);
       const held = data.variables ?? {};
       const wrong = Object.keys(want).filter((k) => held[k] !== want[k]);
-      if (LEGACY_EGRESS_VARIABLE in held) wrong.push(`${LEGACY_EGRESS_VARIABLE} (still set)`);
+      for (const name of remove) if (name in held) wrong.push(`${name} (still set)`);
       if (wrong.length) throw new Error(`railway setWorcaSettings: not confirmed on the worca service: ${wrong.join(', ')}`);
     },
 

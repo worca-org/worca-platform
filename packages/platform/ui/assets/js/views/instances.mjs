@@ -6,7 +6,7 @@ import {
   api, html, icon, p, busy, toast, navigate, plural, relTime, dateShort, dateTime, errorText, $, $$,
   glyph, statusPill, shownStatus, statusLine, STATUS, openModal, closeModal, copyText, protectedAction,
   ApiError, SIGN_IN_METHOD, isOrgAdmin, setHtml, COMPUTE_SERVICES, serviceSize, fieldError, clearFieldErrors, alertBox, showAlert, watchOp,
-  brand,
+  brand, upperFirst,
 } from '../core.mjs';
 import { bindEditor, editorMarkup, EGRESS_NOTE, policyDetails, policyLine, readEditor, samePolicy, showEgressRefusal } from '../egress.mjs';
 import { gitModal, gitRow } from '../git.mjs';
@@ -475,7 +475,7 @@ const create = {
           <div class="checks inst-methods" id="c-methods" hidden>${offered.map((m) => html`<label class="check"><input type="checkbox" name="method" value="${m}"><span class="t"><b>${SIGN_IN_METHOD[m] || m}</b></span></label>`)}</div>
           <span class="hint" id="c-pol-hint">An instance can only be stricter than the org.</span></fieldset>
         ${full
-          ? html`<div class="banner amber" id="c-limit">${icon('alert')}<div class="grow"><b>Your plan is full.</b> It includes ${plural(limit, 'instance')} and ${total === 1 ? 'it is' : 'all are'} in use. Delete one, or ask Worca support for a larger plan.</div></div>`
+          ? html`<div class="banner amber" id="c-limit">${icon('alert')}<div class="grow"><b>Your plan is full.</b> It includes ${plural(limit, 'instance')} and ${total === 1 ? 'it is' : 'all are'} in use. Delete one, or ask ${brand.product} support for a larger plan.</div></div>`
           : html`<div class="banner blue" id="c-limit">${icon('info')}<div class="grow">${limit === null ? html`This will be instance <b>${total + 1}</b>.` : html`Your plan includes ${plural(limit, 'instance')}. This will be <b>${total + 1} of ${limit}</b>.`}</div></div>`}
         <div class="banner red" id="c-err" role="alert" hidden>${icon('err')}<div class="grow" id="c-err-text"></div></div>
         <div class="flex inst-form-acts"><a class="btn" href="${orgBase(orgId) + '/instances'}">Cancel</a><button class="btn primary" type="submit" id="c-go" ${full ? 'disabled' : ''}>Create instance</button></div>
@@ -529,7 +529,7 @@ const create = {
           if (err.code === 'size_not_allowed') return void fieldError($$('input[name=size]', form), "Your plan doesn't include this size any more. Reload the page to see the sizes it includes.");
           if (err.code === 'tier_limit') {
             $('#c-go', form).disabled = true;
-            return showErr('Your plan has no room for another instance. Delete one, or ask Worca support for a larger plan.');
+            return showErr(`Your plan has no room for another instance. Delete one, or ask ${brand.product} support for a larger plan.`);
           }
           throw err;
         }
@@ -585,7 +585,7 @@ function banners(inst, admin) {
     out.push(html`<div class="banner amber" id="inst-withdrawn">${icon('alert')}<div class="grow"><b>Worca ${inst.version} was withdrawn by the platform.</b> ${inst.versionWithdrawn.reason ? html`Reason: ${inst.versionWithdrawn.reason} ` : ''}This instance keeps running as before.${to ? html` We recommend moving it to ${to}; that restarts it for about a minute.` : ''}${admin ? '' : ' Your org admins can change its version.'}</div>${admin && canChangeVersion(inst) ? html`<button class="btn sm" id="withdrawn-move">${to ? `Move to ${to}` : 'Change version'}</button>` : ''}</div>`);
   }
   if (inst.status === 'stopped') {
-    out.push(html`<div class="banner inst-red" id="inst-stopped">${icon('stop')}<div class="grow"><b>Stopped by the platform.</b> ${inst.stoppedReason ? html`Reason: ${inst.stoppedReason}. ` : ''}Nobody can open it until Worca support lifts the stop.${abuseContact()}${admin ? ' You can still delete it.' : ''}</div></div>`);
+    out.push(html`<div class="banner inst-red" id="inst-stopped">${icon('stop')}<div class="grow"><b>Stopped by the platform.</b> ${inst.stoppedReason ? html`Reason: ${inst.stoppedReason}. ` : ''}Nobody can open it until ${brand.product} support lifts the stop.${abuseContact()}${admin ? ' You can still delete it.' : ''}</div></div>`);
   }
   if (inst.error && (inst.status === 'creating' || inst.op?.status === 'failed')) {
     out.push(html`<div class="banner inst-red" id="inst-error">${icon('alert')}<div class="grow"><b>${errorLine(inst.error, inst.errorReason, inst.errorSource)}</b>${inst.status === 'creating' && admin ? (inst.errorReason === 'provider_limit' ? ' Delete it and create it again later.' : ' Delete it and create it again.') : ''}</div></div>`);
@@ -631,6 +631,24 @@ function autoUpdateRow(inst, admin) {
     <div class="r"><span class="switch"><input type="checkbox" id="auto-update" ${micro ? 'checked' : ''}><i></i></span></div></label>
     <label class="row" id="auto-update-minor-row" for="auto-update-minor">${icon('refresh')}<div class="t"><b>Minor releases too</b><span>${minorLine}</span></div>
     <div class="r"><span class="switch"><input type="checkbox" id="auto-update-minor" ${minor ? 'checked' : ''} ${micro ? '' : 'disabled'}><i></i></span></div></label>`;
+}
+
+/**
+ * Keep running (D82): never put to sleep for lack of visits, for instances that work on their own.
+ * Tenant admins switch it (PUT …/keep-running); members see the state. It wakes nothing: an
+ * instance asleep when it is turned on stays asleep until it is next opened or a run is due.
+ */
+function keepRunningRow(inst, admin) {
+  const on = !!inst.keepRunning;
+  const line = 'Never sleep for lack of visits. For instances that work on their own, such as ones that watch another service';
+  const asleep = on && (inst.status === 'suspended' || inst.status === 'stopped')
+    ? html`<span class="muted" id="keep-running-asleep">${inst.status === 'stopped' ? 'Stays stopped: applies once it runs again.' : 'Asleep now: stays running from the next time it wakes.'}</span>`
+    : '';
+  if (!admin) {
+    return html`<div class="row" id="keep-running-row">${icon('activity')}<div class="t"><b>Keep running</b><span>${line}</span>${asleep}</div><div class="r" id="keep-running-state">${on ? 'On' : 'Off'}</div></div>`;
+  }
+  return html`<label class="row" id="keep-running-row" for="keep-running">${icon('activity')}<div class="t"><b>Keep running</b><span>${line}</span>${asleep}</div>
+    <div class="r"><span class="switch"><input type="checkbox" id="keep-running" ${on ? 'checked' : ''} ${inst.status === 'deleting' ? 'disabled' : ''}><i></i></span></div></label>`;
 }
 
 // ---- remote access in Worca (D72) -------------------------------------------------------------
@@ -696,25 +714,52 @@ function egressRow(inst, admin, eg) {
   return html`<button type="button" class="row click inst-rowbtn" id="edit-egress">${body}<div class="r">Change ${icon('chev')}</div></button>`;
 }
 
-function runsSection(inst, admin, eg, git, pfields) {
+// ---- who pays for background work (D83) -------------------------------------------------------
+
+const personName = (who) => (who ? who.name || who.email || 'Someone' : '');
+const BILL_NOBODY = 'Nobody. Work nobody started themselves, such as automations and schedules nobody edited, is refused';
+
+/** Who Worca charges for work no signed-in person started; tenant admins open the dialog, members read it. */
+function billToRow(inst, admin, bt) {
+  if (!bt) return '';
+  const who = bt.billTo;
+  const line = who
+    ? html`${who.you ? 'You' : personName(who)}${who.email && !who.you ? html` <span class="muted">· ${who.email}</span>` : ''}`
+    : BILL_NOBODY;
+  const notes = [];
+  if (who && who.member === false) notes.push(html`<span class="muted" id="bill-to-gone">No longer a member of this instance: nobody will be charged from the next restart.</span>`);
+  if (!who && bt.clearedAt) notes.push(html`<span class="muted" id="bill-to-left">The person who paid stopped being a member on ${dateShort(bt.clearedAt)}.${admin ? ' Pick someone else, or leave it at nobody.' : ''}</span>`);
+  if (bt.pending && inst.op?.status !== 'running') {
+    notes.push(html`<span class="muted" id="bill-to-pending">${inst.status === 'running' ? (admin ? 'Not applied yet: save again to retry.' : 'Not applied yet.') : 'Applies when the instance next starts.'}</span>`);
+  }
+  const body = html`${icon('user')}<div class="t"><b>Background work is charged to</b><span id="bill-to-line">${line}</span>${notes}</div>`;
+  if (!admin || inst.status === 'creating' || inst.status === 'deleting') return html`<div class="row" id="bill-to-row">${body}</div>`;
+  return html`<button type="button" class="row click inst-rowbtn" id="edit-bill-to">${body}<div class="r">Change ${icon('chev')}</div></button>`;
+}
+
+function runsSection(inst, admin, eg, git, pfields, bt) {
   const next = inst.nextScheduledAt ? inst.nextScheduledAt * 1000 : null;
-  const sleep = inst.suspendable === null || inst.suspendable === undefined
+  const sleep = inst.keepRunning
+    ? 'Stays awake: Keep running is on'
+    : inst.suspendable === null || inst.suspendable === undefined
     ? 'Not reported yet'
     : inst.suspendable ? 'Sleeps after a while without visits; wakes when someone opens it' : 'Stays awake: pipelines are running';
   return html`<div><div class="label">How it runs</div><div class="rows">
-    <div class="row">${icon('moon')}<div class="t"><b>Sleep when idle</b><span>${sleep}</span></div></div>
+    <div class="row" id="sleep-row">${icon('moon')}<div class="t"><b>Sleep when idle</b><span>${sleep}</span></div></div>
+    ${keepRunningRow(inst, admin)}
     ${autoUpdateRow(inst, admin)}
     ${sizeRow(inst, admin)}
     ${remoteRow(inst, admin)}
     ${egressRow(inst, admin, eg)}
     ${gitRow(inst, admin, git)}
+    ${billToRow(inst, admin, bt)}
     ${providerRow(inst, admin, pfields)}
     <div class="row">${icon('history')}<div class="t"><b>Next scheduled run</b><span>${next ? html`${dateTime(next)} (${relTime(next)}), woken shortly before` : 'None'}</span></div></div>
     <div class="row">${icon('plus')}<div class="t"><b>Created</b><span>${dateShort(inst.createdAt)}</span></div></div>
   </div></div>`;
 }
 
-function detailMarkup(ctx, inst, admin, policy, eg, git, pfields) {
+function detailMarkup(ctx, inst, admin, policy, eg, git, pfields, bt) {
   const orgId = ctx.orgId;
   return html`<div class="page narrow">
     <div><nav class="crumb inst-crumb" aria-label="Breadcrumb"><a href="${admin ? orgBase(orgId) + '/instances' : orgBase(orgId)}">Instances</a>${icon('chev')}<span>${nameOf(inst)}</span></nav>
@@ -722,7 +767,7 @@ function detailMarkup(ctx, inst, admin, policy, eg, git, pfields) {
         <div class="acts">${admin ? html`<button type="button" class="btn" id="rename">Rename</button>` : ''}${openLink(inst)}</div></div></div>
     ${banners(inst, admin)}
     ${statusCard(inst, admin)}
-    <div class="card stack inst-sections">${accessSection(ctx, inst, admin, policy)}${runsSection(inst, admin, eg, git, pfields)}</div>
+    <div class="card stack inst-sections">${accessSection(ctx, inst, admin, policy)}${runsSection(inst, admin, eg, git, pfields, bt)}</div>
     ${admin ? html`<div class="card danger-zone" id="danger"><div class="card-head"><h2>Delete this instance</h2></div>
       <div class="between"><span class="ink2 inst-danger-t">Deletes its data, its address and its history for good. You confirm by typing its name, with your passkey, and through a link we email you.</span>
       <button type="button" class="btn danger" id="del" ${inst.status === 'deleting' ? 'disabled' : ''}>${icon('trash')}Delete instance</button></div></div>` : ''}
@@ -742,27 +787,29 @@ const detail = {
     const loadPolicy = () => (admin ? api.get(`${path}/policy`).catch(() => null) : Promise.resolve(null));
     const loadEgress = () => api.get(`${path}/egress`).catch(() => null);
     const loadGit = () => api.get(`${path}/git`).catch(() => null);
+    const loadBillTo = () => api.get(`${path}/bill-to`).catch(() => null);
     // The provider's instance settings fields come with the org summary (admins only; they change on deploys, not here).
     const loadFields = () => (admin ? api.get(p`/api/orgs/${orgId}/summary`).then((s) => s.instances?.providerFields || []).catch(() => []) : Promise.resolve([]));
-    let [inst, policy, egress, git, pfields] = await Promise.all([api.get(path), loadPolicy(), loadEgress(), loadGit(), loadFields()]);
+    let [inst, policy, egress, git, pfields, billTo] = await Promise.all([api.get(path), loadPolicy(), loadEgress(), loadGit(), loadFields(), loadBillTo()]);
     if (!ctx.alive()) return;
     let seen = '';
 
     const draw = () => {
-      seen = JSON.stringify([inst, policy, egress, git]);
+      seen = JSON.stringify([inst, policy, egress, git, billTo]);
       document.title = `${nameOf(inst)} · ${brand.product}`;
-      ctx.set(detailMarkup(ctx, inst, admin, policy, egress, git, pfields));
+      ctx.set(detailMarkup(ctx, inst, admin, policy, egress, git, pfields, billTo));
       bind();
     };
     const reload = async ({ withPolicy = false } = {}) => {
       try {
-        const [next, pol, eg, gt] = await Promise.all([api.get(path), withPolicy ? loadPolicy() : Promise.resolve(policy), loadEgress(), loadGit()]);
+        const [next, pol, eg, gt, bt] = await Promise.all([api.get(path), withPolicy ? loadPolicy() : Promise.resolve(policy), loadEgress(), loadGit(), loadBillTo()]);
         if (!ctx.alive()) return;
         inst = next;
         policy = pol;
         egress = eg;
         git = gt;
-        if (JSON.stringify([inst, policy, egress, git]) !== seen) draw();
+        billTo = bt;
+        if (JSON.stringify([inst, policy, egress, git, billTo]) !== seen) draw();
       } catch (e) {
         if (e instanceof ApiError && e.status === 404 && ctx.alive()) {
           toast(`${nameOf(inst)} was deleted`, 'info');
@@ -784,10 +831,12 @@ const detail = {
       $('#edit-teams', el)?.addEventListener('click', () => teamsModal());
       $('#auto-update', el)?.addEventListener('change', (e) => setAutoUpdate(e.currentTarget));
       $('#auto-update-minor', el)?.addEventListener('change', (e) => setAutoUpdate(e.currentTarget));
+      $('#keep-running', el)?.addEventListener('change', (e) => setKeepRunning(e.currentTarget));
       $('#edit-remote', el)?.addEventListener('click', () => remoteModal());
       $('#edit-size', el)?.addEventListener('click', (e) => busy(e.currentTarget, () => sizeModal()));
       $('#edit-egress', el)?.addEventListener('click', () => egressModal());
       $('#edit-git', el)?.addEventListener('click', () => git && gitModal({ inst, git, path: `${path}/git`, href: instHref(orgId, inst.id), name: nameOf(inst), reload, alive: ctx.alive }));
+      $('#edit-bill-to', el)?.addEventListener('click', () => billToModal());
       $('#edit-policy', el)?.addEventListener('click', () => policyModal());
       $('#edit-provider', el)?.addEventListener('click', () => providerModal());
       $('#del', el)?.addEventListener('click', (e) => busy(e.currentTarget, deleteFlow));
@@ -928,6 +977,20 @@ const detail = {
       }
     }
 
+    /** D82: one switch, saved at once; the page then shows what the API stored. */
+    async function setKeepRunning(box) {
+      box.disabled = true;
+      try {
+        await api.put(`${path}/keep-running`, { enabled: box.checked });
+        await reload();
+      } catch (x) {
+        box.checked = !box.checked;
+        toast(errorText(x), 'error');
+      } finally {
+        box.disabled = false;
+      }
+    }
+
     /**
      * D78: the sizes the org's plan allows (and the current one, should the plan no longer include
      * it). A running instance restarts Worca to apply it; others get it on their next start.
@@ -943,7 +1006,7 @@ const detail = {
         <fieldset class="field inst-fieldset"><legend class="pc-sr">Size</legend><div class="checks" id="sz-options">
           ${options.map((s) => html`<label class="check"><input type="radio" name="sz" value="${s.id}" ${s.id === cur.id ? 'checked' : ''}><span class="t"><b>${s.name}${s.id === cur.id ? html` <span class="muted">current</span>` : ''}</b><span>${sizeFacts(s)}${allowed.some((a) => a.id === s.id) ? '' : ' · no longer in your plan'}</span></span></label>`)}
         </div></fieldset>
-        ${allowed.length <= 1 ? html`<p class="hint" id="sz-plan">Your plan includes one size. Ask Worca support for a larger plan.</p>` : ''}
+        ${allowed.length <= 1 ? html`<p class="hint" id="sz-plan">Your plan includes one size. Ask ${brand.product} support for a larger plan.</p>` : ''}
         <div class="banner blue">${icon('info')}<div class="grow">${running ? 'Saving restarts Worca: active runs pause and resume.' : 'It applies when the instance next starts.'}</div></div>
         ${alertBox('sz-err')}
         <div class="acts"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="sz-go" disabled>${running ? 'Save and restart Worca' : 'Save'}</button></div>`);
@@ -986,7 +1049,7 @@ const detail = {
       const running = inst.status === 'running';
       const m = openModal(html`<h2>Remote access in Worca</h2>
         <div id="ra-pick">
-          <p>Hosted Worca turns these off. Turn one on only if everyone who can open ${nameOf(inst)} should have it.</p>
+          <p>${upperFirst(brand.hosted)} turns these off. Turn one on only if everyone who can open ${nameOf(inst)} should have it.</p>
           <div class="rows">
             <label class="row" for="ra-terminal">${icon('laptop')}<div class="t"><b>Terminal</b><span>A shell in the browser, in the Worca container</span></div>
               <div class="r"><span class="switch"><input type="checkbox" id="ra-terminal" ${ra.terminal ? 'checked' : ''}><i></i></span></div></label>
@@ -1045,6 +1108,61 @@ const detail = {
         if (m.isConnected) closeModal(); // not the "check your email" dialog that may have replaced it
         const result = res.body?.result;
         if (result === 'applying') watchOp({ url: path, href: instHref(orgId, inst.id), kind: 'reconfigure', ok: `Remote access on ${nameOf(inst)} changed`, fail: `Remote access on ${nameOf(inst)} couldn't be changed` });
+        toast(result === 'applying' ? 'Saved; Worca is restarting' : result === 'saved' ? 'Saved; applies when the instance next starts' : 'Nothing changed');
+        await reload();
+      }));
+    }
+
+    /**
+     * D83: nobody, or one member of the instance (its teams' members and the tenant admins). Charging
+     * someone other than yourself may ask for a passkey first (protectedAction steps up on mfa_required).
+     */
+    function billToModal({ alert = '' } = {}) {
+      const bt = billTo;
+      if (!bt) return;
+      const running = inst.status === 'running';
+      const cur = bt.billTo?.userId || '';
+      const people = bt.candidates || [];
+      const option = (value, title, line) => html`<label class="check"><input type="radio" name="bt" value="${value}" ${value === cur ? 'checked' : ''}><span class="t"><b>${title}${value === cur ? html` <span class="muted">current</span>` : ''}</b><span>${line}</span></span></label>`;
+      const m = openModal(html`<h2>Who pays for background work</h2>
+        <p>Worca charges each run to the person who started it, using the model keys they saved on the instance's key page. Work nobody started themselves on ${nameOf(inst)}, such as automations on git events, schedules nobody edited and chat channels, is charged to the person you pick here.</p>
+        <fieldset class="field inst-fieldset"><legend class="pc-sr">Charged to</legend><div class="checks" id="bt-options">
+          ${option('', 'Nobody', 'Such work is refused')}
+          ${people.map((u) => option(u.id, u.you ? `${personName(u)} (you)` : personName(u), u.email || ''))}
+        </div></fieldset>
+        <p class="hint">Everyone in one of the instance's teams, and the org's tenant admins. They need keys saved on the key page; we email them when you pick them. If they leave the instance, nobody pays again.</p>
+        <div class="banner blue">${icon('info')}<div class="grow">${running ? 'Saving restarts Worca: active runs pause and resume.' : 'It applies when the instance next starts.'}</div></div>
+        ${alertBox('bt-err')}
+        <div class="acts"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="bt-go" disabled>${running ? 'Save and restart Worca' : 'Save'}</button></div>`);
+      showAlert($('#bt-err', m), alert);
+      const go = $('#bt-go', m);
+      const picked = () => $('input[name=bt]:checked', m)?.value ?? null;
+      const retry = () => picked() === cur && bt.pending && running;
+      const sync = () => { go.disabled = picked() === null || (picked() === cur && !retry()); };
+      for (const r of $$('input[name=bt]', m)) r.addEventListener('change', sync);
+      sync();
+      go.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+        const value = picked();
+        if (value === null) return;
+        showAlert($('#bt-err', m), '');
+        let res;
+        try {
+          res = await protectedAction({
+            title: 'Change who pays for background work', typed: false, danger: false,
+            call: () => api.raw('PUT', `${path}/bill-to`, { userId: value || null }),
+          });
+        } catch (x) {
+          const text = (x instanceof ApiError && BILL_TO_REFUSED[x.code]) || errorText(x);
+          await reload().catch(() => {});
+          if (!ctx.alive()) return;
+          if (x?.code === 'bill_to_changed' || x?.code === 'bill_to_not_member' || !m.isConnected) return void billToModal({ alert: text });
+          showAlert($('#bt-err', m), text);
+          return;
+        }
+        if (!res) return;
+        if (m.isConnected) closeModal();
+        const result = res.body?.result;
+        if (result === 'applying') watchOp({ url: path, href: instHref(orgId, inst.id), kind: 'reconfigure', ok: `Who pays on ${nameOf(inst)} changed`, fail: `Who pays on ${nameOf(inst)} couldn't be changed` });
         toast(result === 'applying' ? 'Saved; Worca is restarting' : result === 'saved' ? 'Saved; applies when the instance next starts' : 'Nothing changed');
         await reload();
       }));
@@ -1137,6 +1255,11 @@ const detail = {
     const SIZE_REFUSED = {
       size_changed: 'Someone changed the size meanwhile. This is the current one; check it and try again.',
       size_not_allowed: "Your plan doesn't include that size. These are the sizes it includes now.",
+      instance_busy: 'Something else is under way on this instance. Try again when it has finished.',
+    };
+    const BILL_TO_REFUSED = {
+      bill_to_changed: 'Someone changed who pays meanwhile. This is the current choice; check it and try again.',
+      bill_to_not_member: 'That person is no longer a member of this instance. Pick someone in one of its teams, or a tenant admin.',
       instance_busy: 'Something else is under way on this instance. Try again when it has finished.',
     };
     const REMOTE_REFUSED = {

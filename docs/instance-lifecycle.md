@@ -183,8 +183,10 @@ D77; `src/control/instances/releases.ts` and `registry.ts`, run by the 5-minute 
   newer than the latest it becomes the latest and is offered to every older instance; a backport
   of an older line only becomes deployable. Audited `platform.release_enrolled`.
 - **By hand**: a superadmin can still publish any version (`PUT /worca-version`), with the same
-  image check; it becomes the latest even when older. Enrollment can be switched off in the
-  console. The local stack never enrolls (no images).
+  image check; it becomes the latest even when older. A release candidate (`x.y.z-rc.N`) published
+  by hand is recorded as a candidate only (D80): never the latest, pinned by hand in orgs with
+  release candidates on; refused (409 `release_out`) once its release is recorded. Enrollment can
+  be switched off in the console. The local stack never enrolls (no images).
 - **Withdrawn**: a superadmin withdraws a release with a reason. It stays recorded, so it is never
   enrolled again, but nothing is created, upgraded or downgraded to it (`isPublishedVersion`), and
   automatic updates skip it. When it was the latest, the newest release left becomes the latest
@@ -418,7 +420,8 @@ the org's tenant admins on the instance page; nothing is set until they do, and 
   out as (`instance`, `prefer`: the person who acted when they connected GitHub, the default;
   `required`: only that person). With an App, members can also sign in with GitHub on the key page
   through it, which needs the App's client secret. A secret left out of a save keeps the stored
-  one of the same kind.
+  one of the same kind. The dialog never leaves a secret on screen: tokens are password fields, and the
+  App's private key (pasted, or read from the .pem file) folds into a "ready to save" row.
 - **Checked** before it is saved: an App with a JWT signed by its key (`GET /app`, the answer must
   name the same App ID; then its installation, or that it is installed somewhere), a token with
   `GET /user`. GitHub's answer fills in the App's slug, name and client ID, or the token's
@@ -446,6 +449,41 @@ the org's tenant admins on the instance page; nothing is set until they do, and 
   their next wake, lift, upgrade or reconfigure sets it; the consoles don't show that as "not
   applied yet". Once an admin saves git settings, `setGitSettings` manages the variable instead.
 
+## Who pays for background work
+
+With the credential broker in multi mode (D68), Worca charges every spawn to the person who caused
+it, with the model keys they saved on the instance's key page. Work no signed-in person started
+(automations on git events, schedules nobody edited, chat channels, other background work) is
+charged to `WORCA_BROKER_SYSTEM_BILL_TO`; without it Worca refuses such a run at preflight ("this
+run has no signed-in person to charge"). Per instance, the org's tenant admins pick who that is
+(D83).
+
+- **Who can be picked**: a member of the instance: an active account in one of its teams, or a
+  tenant admin of the org (`instances/bill-to.ts` `isBillToEligible`). Or nobody, the default:
+  such runs stay refused, as before.
+- **Stored** in `instances.bill_to_user`: the person's user id, never a typed address (migration
+  0034). `bill_to_pending` as for the other settings.
+- **Sent** to the worca service only, as `WORCA_BROKER_SYSTEM_BILL_TO` = the person's sign-in
+  address, lower-cased, read when the settings are applied (`worcaSettingsFor`). Nobody is the
+  variable's absence: `setWorcaSettings` deletes it (`removedWorcaVariables`) and confirms it gone,
+  since Worca bills any non-empty value. Create sets it only when someone pays (never, today: a new
+  instance starts with nobody).
+- **Applied** like remote access: running and idle, `reconfigure` restarts Worca (`applying`);
+  suspended or stopped, the next wake, lift or upgrade (`saved`); otherwise 409 `instance_busy`; a
+  change since the request read it, 409 `bill_to_changed`. Picking someone other than yourself
+  needs a passkey session; picking yourself or nobody doesn't. The person picked by another admin
+  is emailed. Audited as `instance.bill_to_set`.
+- **When the person leaves** the instance (removed from the org, from its teams, the team from the
+  instance, demoted from tenant admin without a team, account disabled or deleted), the setting
+  clears: `bill_to_user` becomes NULL, `bill_to_cleared_at` is stamped, `bill_to_pending` set,
+  audited as `instance.bill_to_cleared` (actor `system`), and the tenant admins are emailed. A
+  running idle instance restarts Worca right away, so the variable is removed. The clear runs
+  right after the tenancy change (`releaseBillTo`), when the settings are applied (an apply never
+  sends the address of someone who left), and in the 5-minute cron (`sweepBillTo`) as a backstop;
+  that cron also gives an instance cleared while busy one `reconfigure` once it is idle. The
+  instance page says the person stopped being a member until an admin saves the setting again.
+- **Members** see who pays (their name; the address only for admins and the person themselves).
+
 ## Suspend and wake
 
 - **Idle:** the gate object records a visit every time the gate asks it about a session, which
@@ -454,6 +492,8 @@ the org's tenant admins on the instance page; nothing is set until they do, and 
 - **Alarm:** the gate object keeps an alarm set to 24 hours after the last visit. When it fires
   and the latest heartbeat says `suspendable`, it asks the control plane to suspend the instance.
   If not, it tries again an hour later (D27).
+- **Keep running (D82):** an instance with `keep_running` on is never suspended for lack of
+  visits; see [Keep running](#keep-running).
 - **Schedules:** before suspending, the gate object sets a second alarm 10 minutes before the
   next scheduled run, which wakes the instance the same way a visit does (D56).
 - **Suspending:** a Workflow stops the latest deployment of each service (worca, broker,
@@ -486,6 +526,37 @@ or 502 when unreachable), which tries again by itself every 20 s; other requests
 body or an open WebSocket. The limits are the gate vars `UPSTREAM_PAGE_TIMEOUT_SECONDS` and
 `UPSTREAM_TIMEOUT_SECONDS`. Suspended instances never reach this: the gate shows the starting
 page and wakes them without forwarding.
+
+### Keep running
+
+D82; `PUT /instances/:id/keep-running` in `src/control/instances/routes.ts`, `setKeepRunning` in
+`src/gate/gate-object.ts`. For event-driven instances that receive no visits (they poll an
+outside service and act on their own), which the idle suspend would otherwise put to sleep.
+
+- **Setting**: `instances.keep_running` (migration 0033), 0 for every instance, new and existing.
+  Tenant admins switch it on the instance page ("Keep running", under "How it runs"); members
+  see it read-only, platform staff in the instance detail (and the gate object's copy under the
+  gate state). Audited `instance.keep_running_set` with `{ enabled }` when it changes. No MFA.
+- **Where it acts**: the gate object keeps a copy. While it is on and the instance is running,
+  the object has no idle alarm and its alarm never asks for a suspend. `requestSuspend` in the
+  control plane also refuses an instance with the column on, so a gate object that holds a stale
+  copy still can't put it to sleep.
+- **Keeping the copy in step**: the route stores the column first, then calls
+  `GateRpc.setKeepRunning` (also when the value didn't change, so saving again repairs a missed
+  call); a failed call is logged, not returned. Every heartbeat forwards the stored value with
+  `suspendable` and `nextScheduledAt`, so the gate object catches up within a beat.
+- **Turned on while an idle alarm is pending**: the alarm is deleted. An alarm that fires anyway
+  (already due, or a stale copy) skips the idle check; the control plane would refuse it anyway.
+- **Turned off**: the idle clock restarts from the switch (`keepRunningAt` in the gate object):
+  an instance kept running for weeks gets a full idle period, not an immediate suspend.
+- **Suspended when turned on**: nothing wakes it. A visit or a scheduled run (D56, whose alarm
+  stays) wakes it as before; from then on it isn't suspended for being idle. The console says
+  "Asleep now: stays running from the next time it wakes."
+- **Stopped** (abuse, D47): stays stopped; the switch never starts an instance. After a lift it
+  stays running like any other instance with the switch on.
+- **Unchanged**: busy instances weren't suspended anyway; schedules, automatic updates (which
+  still wait for idle: no visits and nothing running), upgrades, rotation and deletion behave as
+  before. A deleting instance's switch is stored but not sent to the gate.
 
 ## Stop for abuse
 

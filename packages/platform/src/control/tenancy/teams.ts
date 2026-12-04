@@ -6,7 +6,7 @@ import type { AppContext, Env } from '../env';
 import { auditOrg } from './audit';
 import { deps } from './deps';
 import { requireOrgRole } from './roles';
-import { actor, dropGateSessions, fail, field, isoNow, memberRole, orgOwner, parseBody, parseJsonArray, teamInstanceIds, tryDecrypt, userOwner } from './util';
+import { actor, dropGateSessions, releaseBillTo, fail, field, isoNow, memberRole, orgOwner, parseBody, parseJsonArray, teamInstanceIds, tryDecrypt, userOwner } from './util';
 
 export const teamsApp = new Hono<AppContext>();
 
@@ -148,6 +148,7 @@ teamsApp.delete('/:orgId/teams/:teamId', requireOrgRole('tenant_admin'), async (
   ]);
   for (const m of members.results) await dropGateSessions(c.env, instanceIds, m.userId);
   await auditOrg(c.env, orgId, { actorId: user.id, actorScope: 'tenant', action: 'team.deleted', targetType: 'team', targetId: teamId, details: { members: members.results.length, instances: instanceIds.length } });
+  if (instanceIds.length) await releaseBillTo(c.env, { instanceIds }); // D83
   return c.json({ ok: true });
 });
 
@@ -208,6 +209,7 @@ teamsApp.delete('/:orgId/teams/:teamId/members/:userId', requireOrgRole('tenant_
   if (!res?.meta.changes) fail(404, 'not_found');
   await dropGateSessions(c.env, await teamInstanceIds(c.env, teamId), userId); // D46
   await auditOrg(c.env, orgId, { actorId: user.id, actorScope: 'tenant', action: 'team.member_removed', targetType: 'team', targetId: teamId, details: { userId } });
+  await releaseBillTo(c.env, { userId }); // D83
   return c.json({ ok: true });
 });
 
@@ -271,5 +273,6 @@ teamsApp.delete('/:orgId/teams/:teamId/instances/:instanceId', requireOrgRole('t
   await auditOrg(c.env, orgId, {
     actorId: user.id, actorScope: 'tenant', action: 'instance.teams_changed', targetType: 'instance', targetId: instanceId, details: { added: [], removed: [teamId] },
   });
+  if (lost.results.length) await releaseBillTo(c.env, { instanceIds: [instanceId] }); // D83
   return c.json({ ok: true, changed: true, droppedUsers: lost.results.length });
 });

@@ -8,6 +8,7 @@ import { gate } from '../gate-client';
 import { sha256Hex } from '../keys-api';
 import { computeRegion, instanceSettings, tunnelOrigins, type Providers } from '../providers';
 import type { ComputeRef, EdgeRef, InstanceSpec, InstanceVariables } from '../providers/types';
+import { productNameOf } from '../../shared/site';
 import {
   auditOrgSafe,
   auditPlatformSafe,
@@ -332,12 +333,12 @@ async function notifyCreation(env: Env, id: string, ok: boolean): Promise<void> 
     details: ok ? { version: row.worca_version } : { error: row.last_error },
   });
   if (ok) {
-    await notifyOrgAdmins(env, row.org_id, `Your Worca instance ${name} is ready`, `${name} is running at ${url}`);
+    await notifyOrgAdmins(env, row.org_id, `Your ${productNameOf(env)} instance ${name} is ready`, `${name} is running at ${url}`);
   } else {
     await notifyOrgAdmins(
       env,
       row.org_id,
-      `Your Worca instance ${name} could not be started`,
+      `Your ${productNameOf(env)} instance ${name} could not be started`,
       `${name} (${url}) did not come up in time. You can delete it and create it again; we have been notified.`,
     );
   }
@@ -538,7 +539,7 @@ async function notifyUpgrade(env: Env, id: string, what: string, details: Record
     await notifyOrgAdmins(env, row.org_id, mail.subject, mail.text);
     return;
   }
-  await notifyOrgAdmins(env, row.org_id, `Your Worca instance ${name} ${what}`, `${name} (${url}) ${what}.`);
+  await notifyOrgAdmins(env, row.org_id, `Your ${productNameOf(env)} instance ${name} ${what}`, `${name} (${url}) ${what}.`);
 }
 
 /** The one mail of an automatic update's outcome (D26 as amended, D75), to the org's tenant admins. */
@@ -555,28 +556,29 @@ export function automaticUpgradeMail(
   const off = `To stop automatic updates, turn off "Automatic updates" on the instance page: ${page}`;
   // D75: a minor release can change how Worca stores its data, so a rolled back one says to check.
   const kind = isMicroUpdate(from, to) ? 'micro' : 'minor';
+  const product = productNameOf(env); // names the instance; versions and "how Worca stores its data" are the software's
   if (rolledBack) {
     const check = kind === 'minor' ? `A minor release can change how Worca stores its data: check that ${name} works as before.\n\n` : '';
     return {
-      subject: `The automatic update of Worca ${name} to ${to} was rolled back`,
+      subject: `The automatic update of ${product} ${name} to ${to} was rolled back`,
       text:
-        `Worca ${name} (${url}) was being updated from ${from} to ${to} automatically while it was idle. ` +
+        `${product} ${name} (${url}) was being updated from ${from} to ${to} automatically while it was idle. ` +
         `The new version did not report in, so it was rolled back to ${from} and keeps running as before.\n\n${check}` +
         `${to} won't be installed automatically again; a later release will be. You can still upgrade from the instance page when you choose.\n\n${off}`,
     };
   }
   return {
-    subject: `Worca ${name} was updated to ${to}`,
+    subject: `${product} ${name} was updated to ${to}`,
     text:
-      `Worca ${name} (${url}) was updated from ${from} to ${to}. ` +
+      `${product} ${name} (${url}) was updated from ${from} to ${to}. ` +
       `This ${kind} release was installed automatically while the instance was idle: nothing was running or queued and nobody was using it.\n\n${off}`,
   };
 }
 
-// ---- settings on the worca service: remote access (D72), outbound network policy (D73), size (D78), git (D79) ----
+// ---- settings on the worca service: remote access (D72), outbound network policy (D73), size (D78), git (D79), who pays (D83) ----
 
 /** Something a tenant admin changed is not yet known to be applied on the worca service. */
-const settingsPending = (row: InstanceRow) => !!(row.remote_pending || row.egress_pending || row.size_pending || row.git_pending);
+const settingsPending = (row: InstanceRow) => !!(row.remote_pending || row.egress_pending || row.size_pending || row.git_pending || row.bill_to_pending);
 
 /**
  * Sets everything a tenant admin controls on the worca service, as the row says now (no deploy).
@@ -665,7 +667,7 @@ async function reconfigureOp(ctx: OpsContext, p: OpParams): Promise<OpResult> {
       await clearSettingsPending(env, id, applied);
       const res = await env.DB.prepare(
         `UPDATE instances SET pending_op = NULL, updated_at = ? WHERE id = ? AND status = 'running' AND pending_op = 'reconfigure'
-           AND remote_pending = 0 AND egress_pending = 0 AND size_pending = 0 AND git_pending = 0`,
+           AND remote_pending = 0 AND egress_pending = 0 AND size_pending = 0 AND git_pending = 0 AND bill_to_pending = 0`,
       )
         .bind(Date.now(), id)
         .run();
@@ -803,7 +805,7 @@ async function finishRotate(ctx: OpsContext, p: OpParams, restarted: boolean): P
       await notifyOrgAdmins(
         env,
         row.org_id,
-        `Worca ${name} was restarted to renew its credentials`,
+        `${productNameOf(env)} ${name} was restarted to renew its credentials`,
         `As a precaution, the platform renewed the credentials ${name} (${url}) uses to connect to ${env.INSTANCE_DOMAIN}, and restarted it for about a minute. ` +
           `Runs that were active paused and resume on their own.\n\nNothing else changed: your data, your settings and the model keys stored on the key page are as they were.`,
       );

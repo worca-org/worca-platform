@@ -5,6 +5,8 @@ export type { GateLogo, PlatformDefinition, PlatformExtensions } from './shared/
 export {
   ENVIRONMENTS,
   FEATURE_NAMES,
+  RESERVED_SLUGS,
+  consoleTarget,
   NAME_KEYS,
   parsePlatformConfig,
   platformConfigSchema,
