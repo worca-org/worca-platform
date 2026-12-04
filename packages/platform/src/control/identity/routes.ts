@@ -35,7 +35,8 @@ export function isSafeReturnPath(path: string): boolean {
 function page(c: Context<AppContext>, status: 400 | 403 | 404, title: string, text: string) {
   c.header('Cache-Control', 'no-store');
   const icon: [IconName, GlyphColor] = status === 403 ? ['lock', 'amber'] : ['alert', 'slate'];
-  return c.html(messagePage(title, text, { href: '/', label: 'Go to Worca' }, { glyph: icon, site: siteOf(c.env) }), status);
+  const site = siteOf(c.env);
+  return c.html(messagePage(title, text, { href: '/', label: `Go to ${site.productName}` }, { glyph: icon, site }), status);
 }
 
 function signInRedirect(c: Context<AppContext>, methods?: string[]) {

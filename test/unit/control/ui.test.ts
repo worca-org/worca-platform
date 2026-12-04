@@ -44,7 +44,7 @@ describe('web UI', () => {
     expect(html).toContain('<link rel="stylesheet" href="/assets/theme.css">');
     // This deployment's names reach the scripts as data- attributes on <body>, not as text in ui/.
     expect(html).toContain('<title>Worca</title>');
-    expect(html).toMatch(/<body data-product="Worca" data-service="Worca hosted"[^>]* data-instance-domain="run\.localhost" data-features="newsletter accessRequests tiers">/);
+    expect(html).toMatch(/<body data-product="Worca" data-service="Worca hosted" data-hosted="hosted Worca"[^>]* data-instance-domain="run\.localhost" data-features="newsletter accessRequests tiers">/);
   });
 
   it('brands the shell with the deployment\'s names, escaped', async () => {
@@ -53,7 +53,7 @@ describe('web UI', () => {
     const site = siteOf({ APP_ORIGIN: 'https://app.example.com', INSTANCE_DOMAIN: 'example.net', PRODUCT_NAME: 'A "B" <C>', ABUSE_EMAIL: 'abuse@example.com' });
     const html = brandShell('<html><head><title>Worca</title></head><body><div id="app"></div></body></html>', site);
     expect(html).toContain('<title>A &quot;B&quot; &lt;C&gt;</title>');
-    expect(html).toContain('<body data-product="A &quot;B&quot; &lt;C&gt;" data-service="A &quot;B&quot; &lt;C&gt; hosted" data-abuse-email="abuse@example.com" data-instance-domain="example.net">');
+    expect(html).toContain('<body data-product="A &quot;B&quot; &lt;C&gt;" data-service="A &quot;B&quot; &lt;C&gt; hosted" data-hosted="hosted A &quot;B&quot; &lt;C&gt;" data-abuse-email="abuse@example.com" data-instance-domain="example.net">');
     expect(html).not.toContain('data-operator');
     expect(html).not.toContain('data-features'); // no module on
     expect(brandShell('<body>', site, ['newsletter', 'tiers'])).toContain(' data-features="newsletter tiers">');

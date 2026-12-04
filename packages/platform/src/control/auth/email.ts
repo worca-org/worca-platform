@@ -140,7 +140,7 @@ export type MailContent = Omit<Mail, 'to'>;
 // ---- Templates ----------------------------------------------------------------------------
 
 export function signInCodeEmail(code: string, site: Site): MailContent {
-  const subject = `Your Worca sign-in code: ${code}`;
+  const subject = `Your ${site.productName} sign-in code: ${code}`;
   const text = `Your sign-in code is ${code}\n\nIt expires in 5 minutes. If you didn't try to sign in, ignore this email.\n`;
   const body =
     kicker('Sign in', 'violet') +
@@ -148,23 +148,23 @@ export function signInCodeEmail(code: string, site: Site): MailContent {
     p('Enter this code on the sign-in page to continue:') +
     codeChip(code) +
     fine("It expires in 5 minutes. If you didn't try to sign in, ignore this email.");
-  return { subject, text, html: layout({ preheader: `Sign-in code ${code}`, body, reason: 'You asked to sign in to Worca.', site }), kind: 'sign_in_code' };
+  return { subject, text, html: layout({ preheader: `Sign-in code ${code}`, body, reason: `You asked to sign in to ${site.productName}.`, site }), kind: 'sign_in_code' };
 }
 
 /** Sent after every passkey registration, so an unexpected new passkey doesn't go unnoticed. */
 export function passkeyAddedEmail(site: Site): MailContent {
   const appUrl = site.appOrigin;
-  const subject = 'A passkey was added to your Worca account';
-  const text = `A new passkey was just added to your Worca account.\n\nIf this wasn't you, sign in at ${appUrl} and remove it, and contact your tenant admin.\n`;
+  const subject = `A passkey was added to your ${site.productName} account`;
+  const text = `A new passkey was just added to your ${site.productName} account.\n\nIf this wasn't you, sign in at ${appUrl} and remove it, and contact your tenant admin.\n`;
   const body =
     kicker('Security', 'red') +
     h1('New passkey added') +
-    p('A new passkey was just added to your Worca account. If that was you, there is nothing else to do.') +
+    p(`A new passkey was just added to your ${esc(site.productName)} account. If that was you, there is nothing else to do.`) +
     fine(`If this wasn't you, sign in at ${a(appUrl, appUrl.replace(/^https?:\/\//, ''))}, remove the passkey and contact your tenant admin.`);
   return {
     subject,
     text,
-    html: layout({ preheader: 'A passkey was added to your account', body, reason: 'A passkey was added to your Worca account.', site }),
+    html: layout({ preheader: 'A passkey was added to your account', body, reason: `A passkey was added to your ${site.productName} account.`, site }),
     kind: 'passkey_notice',
   };
 }
@@ -172,18 +172,19 @@ export function passkeyAddedEmail(site: Site): MailContent {
 export function orgInvitationEmail(opts: { orgName: string; inviterName: string; invitationId: string; site: Site }): MailContent {
   const url = `${opts.site.appOrigin}/invite/${encodeURIComponent(opts.invitationId)}`;
   const who = opts.inviterName || 'A tenant admin';
-  const subject = `${who} invited you to ${opts.orgName} on Worca`;
-  const text = `${who} invited you to join ${opts.orgName} on Worca.\n\nAccept the invitation: ${url}\n\nIf you weren't expecting this, ignore this email.\n`;
+  const product = opts.site.productName;
+  const subject = `${who} invited you to ${opts.orgName} on ${product}`;
+  const text = `${who} invited you to join ${opts.orgName} on ${product}.\n\nAccept the invitation: ${url}\n\nIf you weren't expecting this, ignore this email.\n`;
   const body =
     kicker('Invitation', 'green') +
     h1(`Join ${esc(opts.orgName)}`) +
-    p(`${esc(who)} invited you to join ${strong(esc(opts.orgName))} on Worca.`) +
+    p(`${esc(who)} invited you to join ${strong(esc(opts.orgName))} on ${esc(product)}.`) +
     btn(url, 'Accept invitation') +
     fine("If you weren't expecting this, ignore this email.");
   return {
     subject,
     text,
-    html: layout({ preheader: `Invitation to ${opts.orgName}`, body, reason: 'Someone invited this address to an organization on Worca.', site: opts.site }),
+    html: layout({ preheader: `Invitation to ${opts.orgName}`, body, reason: `Someone invited this address to an organization on ${product}.`, site: opts.site }),
     kind: 'invitation',
     ref: invitationMailRef(opts.invitationId),
   };
@@ -195,7 +196,7 @@ export function actionEmail(title: string, body: string, buttonLabel: string, ur
   const html = layout({
     preheader: title,
     body: h1(esc(title)) + paragraphs(body, site) + btn(url, buttonLabel),
-    reason: 'This email was sent because of activity on your Worca account.',
+    reason: `This email was sent because of activity on your ${site.productName} account.`,
     site,
   });
   return { subject: title, text, html };
@@ -215,7 +216,7 @@ export function confirmActionEmail(opts: { label: string; summary: string; link:
   return {
     subject,
     text,
-    html: layout({ preheader: opts.summary.split('\n')[0]!.slice(0, 140), body, reason: 'Someone signed in to your Worca account asked for this action.', site: opts.site }),
+    html: layout({ preheader: opts.summary.split('\n')[0]!.slice(0, 140), body, reason: `Someone signed in to your ${opts.site.productName} account asked for this action.`, site: opts.site }),
     kind: 'confirmation',
   };
 }
@@ -223,22 +224,23 @@ export function confirmActionEmail(opts: { label: string; summary: string; link:
 /** Platform support reset the account's sign-in (tenancy/support-routes.ts). */
 export function signInResetEmail(site: Site): MailContent {
   const url = `${site.appOrigin}/sign-in`;
-  const subject = 'Your Worca sign-in was reset';
+  const product = site.productName;
+  const subject = `Your ${product} sign-in was reset`;
   const text =
-    'Platform support removed every passkey from your Worca account and signed you out everywhere.\n\n' +
+    `Platform support removed every passkey from your ${product} account and signed you out everywhere.\n\n` +
     `Sign in with an email code at ${url} and add a new passkey.\n\n` +
-    'If you did not ask for this, contact Worca support right away.';
+    `If you did not ask for this, contact ${product} support right away.`;
   const body =
     kicker('Security', 'red') +
     h1('Your sign-in was reset') +
-    p('Platform support removed every passkey from your Worca account and signed you out everywhere.') +
+    p(`Platform support removed every passkey from your ${esc(product)} account and signed you out everywhere.`) +
     p('Sign in with an email code, then add a new passkey.') +
     btn(url, 'Sign in') +
-    fine('If you did not ask for this, contact Worca support right away.');
+    fine(`If you did not ask for this, contact ${esc(product)} support right away.`);
   return {
     subject,
     text,
-    html: layout({ preheader: 'Sign in with an email code and add a new passkey', body, reason: 'Platform support changed your Worca account.', site }),
+    html: layout({ preheader: 'Sign in with an email code and add a new passkey', body, reason: `Platform support changed your ${product} account.`, site }),
   };
 }
 
@@ -251,7 +253,7 @@ export function noticeEmailHtml(opts: { subject: string; text: string; site: Sit
   return layout({
     preheader: opts.text.trim().split('\n')[0]!.slice(0, 140),
     body: kicker('Notice', 'blue') + h1(esc(opts.subject)) + paragraphs(opts.text, opts.site),
-    reason: 'This email was sent because of activity on your Worca account.',
+    reason: `This email was sent because of activity on your ${opts.site.productName} account.`,
     site: opts.site,
   });
 }

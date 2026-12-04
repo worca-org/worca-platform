@@ -114,11 +114,11 @@ const button = (href: string, label: string, primary = false) =>
  */
 export function notFoundPage(site: Site, o: { host?: string | null; appOrigin?: string } = {}): Response {
   const where = o.host ? `at <span class="mono">${escapeHtml(o.host)}</span>` : 'at this address';
-  const app = o.appOrigin ? button(o.appOrigin, 'Open Worca', true) : '';
+  const app = o.appOrigin ? button(o.appOrigin, `Open ${site.productName}`, true) : '';
   return htmlResponse(site, 404, {
     title: 'No instance here',
     glyph: ['search', 'slate'],
-    body: `<p>There is no Worca instance ${where}. Check the address, or find your instances in Worca.</p><div class="acts">${app}${button(site.aboutUrl, `What is ${site.serviceName}?`)}</div>`,
+    body: `<p>There is no ${escapeHtml(site.productName)} instance ${where}. Check the address, or find your instances in ${escapeHtml(site.productName)}.</p><div class="acts">${app}${button(site.aboutUrl, `What is ${site.serviceName}?`)}</div>`,
   });
 }
 
@@ -253,7 +253,7 @@ export function signedOutPage(site: Site, headers: HeadersInit = {}): Response {
     {
       title: 'Signed out',
       glyph: ['logout', 'slate'],
-      body: `<p>You are signed out of this instance. Your Worca account stays signed in.</p><div class="acts">${button('/', 'Sign in again', true)}</div>`,
+      body: `<p>You are signed out of this instance. Your ${escapeHtml(site.productName)} account stays signed in.</p><div class="acts">${button('/', 'Sign in again', true)}</div>`,
     },
     { headers },
   );

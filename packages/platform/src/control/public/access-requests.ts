@@ -10,6 +10,7 @@ import { z } from 'zod';
 import type { AppContext, Env } from '../env';
 import { sha256Hex, type FieldContext } from '../keys-api';
 import { forgetKeyCache } from '../keys';
+import { esc } from '../auth/mail-layout';
 import { FEEDBACK_JS, glyph, pageDocument } from '../auth/pages';
 import { deps } from '../tenancy/deps';
 import { randomToken, userProfile } from '../tenancy/util';
@@ -278,6 +279,7 @@ export const ACCESS_REQUEST_JS = `(() => {
   if (!form) return;
   const status = $('ar-status');
   const website = document.body.dataset.website || ''; // the operator's site, where the form is (auth/pages.ts)
+  const product = document.body.dataset.product || 'Worca'; // the deployment's product name (auth/pages.ts)
 ${FEEDBACK_JS}
   const say = (msg, err) => showStatus(status, msg, !!err);
   const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
@@ -299,7 +301,7 @@ ${FEEDBACK_JS}
       say(res.status === 410 ? 'This link has expired or is not valid. ' + (website ? 'Send the form on ' + website + ' again for a new one.' : 'Send the request form again for a new one.') : 'Something went wrong. Try again in a moment.', true);
       button.disabled = res.status === 410;
     } catch (e) {
-      say('Could not reach Worca. Check your connection and try again.', true);
+      say('Could not reach ' + product + '. Check your connection and try again.', true);
       button.disabled = false;
     }
   });
@@ -307,7 +309,7 @@ ${FEEDBACK_JS}
 
 export function accessRequestPage(site: Site): string {
   const body = `${glyph('mail', 'blue')}<h1>Confirm your request</h1>
-<p class="sp-lead" id="ar-lead">Press the button to confirm that this email address is yours. Then we review your request for hosted Worca.</p>
+<p class="sp-lead" id="ar-lead">Press the button to confirm that this email address is yours. Then we review your request for ${esc(site.hostedName)}.</p>
 <p id="ar-status" role="status" aria-live="polite" class="sp-status"></p>
 <form id="ar-confirm" class="sp-actions"><button type="submit" class="btn primary">Confirm my request</button></form>`;
   return pageDocument('Confirm your request', body, { cardClass: 'center', scriptPath: PAGE_JS_PATH, site });

@@ -151,7 +151,7 @@ const home = {
 const CREATE_ERRORS = {
   invalid_body: 'Give the org a name of 1 to 100 characters.',
   account_not_active: "Your account isn't active yet, so it can't create an org.",
-  forbidden: "Your account can't create an org. Ask the Worca team, or join an org through an invitation.",
+  forbidden: `Your account can't create an org. Ask the ${brand.product} team, or join an org through an invitation.`,
 };
 
 function invitationRows(invitations) {
@@ -252,7 +252,7 @@ const pending = {
       <span class="logo pending-logo" role="img" aria-label="${brand.product}"></span>
       <span class="g blue lg">${icon('history')}</span>
       <h1 class="pending-h">Waiting for approval</h1>
-      <p class="ink2 pending-p">Worca is letting people in a few at a time. Your account <b>${ctx.me.user.email}</b> is on the list, and we'll email you as soon as it's approved.</p>
+      <p class="ink2 pending-p">${brand.product} is letting people in a few at a time. Your account <b>${ctx.me.user.email}</b> is on the list, and we'll email you as soon as it's approved.</p>
       <p class="muted pending-p">Invited to an org? Open the link in your invitation email; it lets you in right away.</p>
       <div class="flex pending-acts">
         <button class="btn" id="pending-check">${icon('refresh')}Check again</button>

@@ -19,11 +19,22 @@
   It starts nothing: a suspended instance stays asleep until it is next opened or a scheduled run
   wakes it, a stopped one stays stopped. Migration `0033_keep_running.sql` (D82,
   docs/instance-lifecycle.md "Keep running").
+- `Site.hostedName` (`siteOf`) and `brand.hosted` in the console: the hosted service inside a
+  sentence, `serviceName` if set, else "hosted <productName>"; the shell carries it as
+  `data-hosted`, server-rendered pages carry `data-product` for their scripts.
 
 ### Changed
 
 - The config refuses an `appOrigin` on the instance domain (D7) in every environment; before, only
   `create-platform` checked it.
+- The product name everywhere a deployment shows it: mail subjects and bodies (sign-in code,
+  passkey, invitation, confirmations, sign-in reset, instance notices, access requests,
+  newsletter), the sign-in, sign-out, invitation, link-invalid and confirmation pages, the gate's
+  pages and the console's texts about the platform ("… support", "your … account") now say
+  `branding.productName`, and the access-request texts `branding.serviceName`. Unset, they keep
+  today's wording ("Worca", "hosted Worca"). Texts about the Worca software running in an
+  instance (its versions, restarts, data) still say Worca (docs/branding.md).
+- The passkey relying-party name and the auth `appName` are `branding.productName`.
 
 ### Docs
 
