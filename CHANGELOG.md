@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## @worca/platform 1.0.0-rc.4, @worca/create-platform 1.0.0-rc.3
+
 ### Added
 
 - The console on a Cloudflare for SaaS custom hostname (D81): `console: { via: 'custom-hostname',
