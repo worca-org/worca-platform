@@ -418,7 +418,8 @@ the org's tenant admins on the instance page; nothing is set until they do, and 
   out as (`instance`, `prefer`: the person who acted when they connected GitHub, the default;
   `required`: only that person). With an App, members can also sign in with GitHub on the key page
   through it, which needs the App's client secret. A secret left out of a save keeps the stored
-  one of the same kind.
+  one of the same kind. The dialog never leaves a secret on screen: tokens are password fields, and the
+  App's private key (pasted, or read from the .pem file) folds into a "ready to save" row.
 - **Checked** before it is saved: an App with a JWT signed by its key (`GET /app`, the answer must
   name the same App ID; then its installation, or that it is installed somewhere), a token with
   `GET /user`. GitHub's answer fills in the App's slug, name and client ID, or the token's

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Git credentials: the GitHub App's private key no longer stays on screen. Pasted, or read from the
+  .pem file with the new file picker, it shows as a "ready to save" row; Replace empties it.
+
 ## @worca/platform 1.0.0-rc.2, @worca/create-platform 1.0.0-rc.2
 
 - The repository moved to [worca-org/worca-platform](https://github.com/worca-org/worca-platform).

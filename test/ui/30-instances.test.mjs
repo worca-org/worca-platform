@@ -314,6 +314,23 @@ describe('org instances', { skip }, () => {
     await t.page.waitForSelector('input[name="gt-gh"]');
     assert.equal(await t.page.locator('#gt-app').isVisible(), false);
     assert.equal(await t.page.locator('#gt-ado-f').isVisible(), false);
+    // An App's private key never stays on screen: once entered it folds into a "ready" row; Replace empties it.
+    const KEY = '-----BEGIN RSA PRIVATE KEY-----\nMIIEsecretsecret\n-----END RSA PRIVATE KEY-----';
+    await t.page.locator('input[name="gt-gh"][value="app"]').check();
+    assert.equal(await t.page.locator('#gt-app-key-set').isVisible(), false);
+    assert.equal(await t.page.locator('#gt-app-key').evaluate((el) => getComputedStyle(el).webkitTextSecurity), 'disc');
+    await t.page.fill('#gt-app-key', KEY);
+    await t.page.locator('#gt-app-key').blur();
+    assert.equal(await t.page.locator('#gt-app-key').isVisible(), false);
+    assert.equal(await t.page.locator('#gt-app-key-set').isVisible(), true);
+    assert.ok(!(await t.page.locator('.modal').innerText()).includes('MIIEsecret'));
+    await t.page.click('#gt-app-key-clear');
+    assert.equal(await t.page.locator('#gt-app-key').isVisible(), true);
+    assert.equal(await t.page.inputValue('#gt-app-key'), '');
+    await t.page.locator('#gt-app-key-file').setInputFiles({ name: 'app.pem', mimeType: 'application/x-pem-file', buffer: Buffer.from(KEY) });
+    await t.page.locator('#gt-app-key-set').waitFor();
+    assert.equal(await t.page.inputValue('#gt-app-key'), KEY);
+    await t.page.locator('input[name="gt-gh"][value="none"]').check();
     await t.page.locator('input[name="gt-az"][value="pat"]').check();
     await t.page.fill('#gt-ado', PAT);
     await t.page.fill('#gt-id-name', 'Acme Worca');
