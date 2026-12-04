@@ -742,6 +742,9 @@ td.pc-act{text-align:right;white-space:nowrap;}
 .eg-fieldset{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:7px;}
 .eg-fieldset legend{font-weight:600;font-size:13px;padding:0;margin-bottom:7px;}
 textarea.eg-list{min-height:96px;resize:vertical;font-family:var(--mono);font-size:12.5px;line-height:1.5;}
+/* a pasted secret shows as dots where the browser supports it; git.mjs folds it away after the paste */
+textarea.secret-area{-webkit-text-security:disc;}
+#gt-app-key-pick{align-self:flex-start;}
 .eg-hosts .row{cursor:default;}
 .eg-ro{font-size:12px;line-height:1.45;overflow-wrap:anywhere;}
 /* D78: tier editor: a size's checkbox, its facts, and the default radio on the right. */

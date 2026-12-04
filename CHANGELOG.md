@@ -40,6 +40,8 @@
   today's wording ("Worca", "hosted Worca"). Texts about the Worca software running in an
   instance (its versions, restarts, data) still say Worca (docs/branding.md).
 - The passkey relying-party name and the auth `appName` are `branding.productName`.
+- Git credentials: the GitHub App's private key no longer stays on screen. Pasted, or read from the
+  .pem file with the new file picker, it shows as a "ready to save" row; Replace empties it.
 
 ### Docs
 
