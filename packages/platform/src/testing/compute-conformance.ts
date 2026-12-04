@@ -187,6 +187,8 @@ export function computeProviderChecks(h: ComputeHarness): ConformanceCheck[] {
       async run() {
         const p = h.provider();
         const { spec, ref } = await deployed(p);
+        // D83: who pays for background work is set, then removed again (absent = nobody).
+        await p.setWorcaSettings(ref, { ...settingsFor(spec), systemBillTo: 'someone@example.com' });
         await p.setWorcaSettings(ref, settingsFor(spec));
         const restarted = await p.restartWorca(ref);
         checkRef(restarted, 'restartWorca');

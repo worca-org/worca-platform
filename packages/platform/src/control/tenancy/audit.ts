@@ -51,6 +51,8 @@ export type AuditAction =
   | 'instance.size_set'
   | 'instance.egress_set'
   | 'instance.egress_reset'
+  | 'instance.bill_to_set'
+  | 'instance.bill_to_cleared'
   | 'instance.suspended'
   | 'instance.delete_started'
   | 'instance.deleted'

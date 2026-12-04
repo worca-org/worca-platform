@@ -18,6 +18,7 @@ import { teamsApp } from './teams';
 import {
   actor,
   dropGateSessions,
+  releaseBillTo,
   fail,
   field,
   memberRole,
@@ -245,6 +246,7 @@ tenantApp.patch('/:orgId/members/:userId', requireOrgRole('tenant_admin'), async
     .run();
   if (!res.meta.changes) fail(409, 'last_tenant_admin');
   await auditOrg(c.env, orgId, { actorId: user.id, actorScope: 'tenant', action: 'member.role_changed', targetType: 'member', targetId, details: { from: current, to: role } });
+  if (role !== 'tenant_admin') await releaseBillTo(c.env, { userId: targetId }); // D83: an admin outside the instance's teams
   return c.json({ ok: true });
 });
 
@@ -267,6 +269,7 @@ tenantApp.delete('/:orgId/members/:userId', requireOrgRole('any'), async (c) => 
   ]);
   await dropGateSessions(c.env, await orgInstanceIds(c.env, orgId), targetId); // D46
   await auditOrg(c.env, orgId, { actorId: user.id, actorScope: 'tenant', action: 'member.removed', targetType: 'member', targetId });
+  await releaseBillTo(c.env, { userId: targetId }); // D83
   return c.json({ ok: true });
 });
 

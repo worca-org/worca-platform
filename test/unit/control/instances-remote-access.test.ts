@@ -232,7 +232,7 @@ describe('reconfigure op', () => {
     const stub = fakeStubFetch();
     expect(await runOp(opsCtx(stub), { op: 'reconfigure', instanceId: i.id })).toEqual({ ok: true, outcome: 'applied' });
     expect(stub.calls.map((c) => `${c.method} ${c.path}`)).toEqual([`POST /__admin/instances/${i.id}/variables`, `POST /__admin/instances/${i.id}/deploy`, `GET /__admin/instances/${i.id}`]);
-    expect(stub.calls[0]!.body).toEqual({ variables: { terminalRemote: true, actionsRemote: false, egress: { mode: 'open', allow: 'app.localhost,127.0.0.1,worca-platform-broker.railway.internal', deny: '.invalid' }, size: { cpu: 2, memoryMb: 4096, maxParallel: 4, maxParallelScripts: 2 }, ghAsPerson: 'prefer' } });
+    expect(stub.calls[0]!.body).toEqual({ variables: { terminalRemote: true, actionsRemote: false, egress: { mode: 'open', allow: 'app.localhost,127.0.0.1,worca-platform-broker.railway.internal', deny: '.invalid' }, size: { cpu: 2, memoryMb: 4096, maxParallel: 4, maxParallelScripts: 2 }, ghAsPerson: 'prefer', systemBillTo: null } });
     expect(await instanceRow(i.id)).toMatchObject({ status: 'running', pending_op: null, remote_pending: 0, terminal_remote: 1 });
     expect(await gateFake().calls()).toEqual([]); // the gate keeps showing it as running
   });
@@ -291,7 +291,7 @@ describe('applied on create, wake, lift and upgrade', () => {
     const ctx = opsCtx(stub, async () => void (await sendBeat(i.credential)));
     expect(await runOp(ctx, { op: 'wake', instanceId: i.id })).toEqual({ ok: true, outcome: 'running' });
     expect(stub.calls.map((c) => c.path)).toEqual([`/__admin/instances/${i.id}/variables`, `/__admin/instances/${i.id}/start`]);
-    expect(stub.calls[0]!.body.variables).toEqual({ terminalRemote: false, actionsRemote: true, egress: { mode: 'open', allow: 'app.localhost,127.0.0.1,worca-platform-broker.railway.internal', deny: '.invalid' }, size: { cpu: 2, memoryMb: 4096, maxParallel: 4, maxParallelScripts: 2 }, ghAsPerson: 'prefer' });
+    expect(stub.calls[0]!.body.variables).toEqual({ terminalRemote: false, actionsRemote: true, egress: { mode: 'open', allow: 'app.localhost,127.0.0.1,worca-platform-broker.railway.internal', deny: '.invalid' }, size: { cpu: 2, memoryMb: 4096, maxParallel: 4, maxParallelScripts: 2 }, ghAsPerson: 'prefer', systemBillTo: null });
     expect(await instanceRow(i.id)).toMatchObject({ status: 'running', remote_pending: 0, actions_remote: 1 });
   });
 
@@ -317,7 +317,7 @@ describe('applied on create, wake, lift and upgrade', () => {
     const r = await runOp(opsCtx(stub, async () => void (await sendBeat(i.credential, beat({ version: '1.9.2' })))), { op: 'upgrade', instanceId: i.id });
     expect(r).toEqual({ ok: true, outcome: 'upgraded' });
     expect(stub.calls.map((c) => c.path.split('/').at(-1))).toEqual(['variables', 'deploy']);
-    expect(stub.calls[0]!.body.variables).toEqual({ terminalRemote: true, actionsRemote: false, egress: { mode: 'open', allow: 'app.localhost,127.0.0.1,worca-platform-broker.railway.internal', deny: '.invalid' }, size: { cpu: 2, memoryMb: 4096, maxParallel: 4, maxParallelScripts: 2 }, ghAsPerson: 'prefer' });
+    expect(stub.calls[0]!.body.variables).toEqual({ terminalRemote: true, actionsRemote: false, egress: { mode: 'open', allow: 'app.localhost,127.0.0.1,worca-platform-broker.railway.internal', deny: '.invalid' }, size: { cpu: 2, memoryMb: 4096, maxParallel: 4, maxParallelScripts: 2 }, ghAsPerson: 'prefer', systemBillTo: null });
     expect((await getInstance(E, i.id))!.remote_pending).toBe(0);
 
     const plain = await seedInstance(o.orgId, { status: 'upgrading', worca_version: '1.9.0', target_version: '1.9.2', terminal_remote: 1 });
@@ -375,6 +375,7 @@ describe('railway provider: remote access', () => {
       { op: 'variableCollectionUpsert', variables: { input: { ...target, variables: want, skipDeploys: true } } },
       { op: 'serviceInstanceLimitsUpdate', variables: { input: { serviceId: 'svc-worca', environmentId: 'env-1', vCPUs: 4, memoryGB: 8 } } },
       { op: 'variableDelete', variables: { input: { ...target, name: 'WORCA_EGRESS_ALLOWLIST' } } },
+      { op: 'variableDelete', variables: { input: { ...target, name: 'WORCA_BROKER_SYSTEM_BILL_TO' } } }, // D83: nobody pays
       { op: 'variables', variables: target },
     ]);
   });
@@ -382,7 +383,7 @@ describe('railway provider: remote access', () => {
   it('setWorcaSettings: an already deleted old allowlist is fine', async () => {
     const { calls, provider } = fakeRailway({ failDeletes: true });
     await provider.setWorcaSettings(ref, { terminalRemote: false, actionsRemote: false, egress: { mode: 'open', allow: 'app.worca.dev', deny: '.invalid' }, size: { cpu: 2, memoryMb: 4096, maxParallel: 4, maxParallelScripts: 2 } });
-    expect(calls.map((c) => c.op)).toEqual(['variableCollectionUpsert', 'serviceInstanceLimitsUpdate', 'variableDelete', 'variables']);
+    expect(calls.map((c) => c.op)).toEqual(['variableCollectionUpsert', 'serviceInstanceLimitsUpdate', 'variableDelete', 'variableDelete', 'variables']);
   });
 
   it('setWorcaSettings fails (so the settings stay pending) when Railway does not hold exactly what was written', async () => {

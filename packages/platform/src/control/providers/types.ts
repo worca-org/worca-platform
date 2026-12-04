@@ -46,6 +46,7 @@ export interface InstanceVariables {
   actionsRemote: boolean; // WORCA_ACTIONS_REMOTE
   size: WorcaSize; // D78: the worca service's ceiling and worca's parallelism
   ghAsPerson?: 'prefer'; // D79: see WorcaSettings
+  systemBillTo?: string; // D83: see WorcaSettings
 }
 
 /**
@@ -100,6 +101,12 @@ export type WorcaSettings = RemoteAccess & {
    * admin saves git settings, setGitSettings manages it instead and this is left out.
    */
   ghAsPerson?: 'prefer';
+  /**
+   * D83: WORCA_BROKER_SYSTEM_BILL_TO, the lower-cased sign-in address of the member who pays for
+   * work no signed-in person started (automations, schedules nobody edited). Absent: nobody does,
+   * Worca refuses such runs, and setWorcaSettings removes the variable.
+   */
+  systemBillTo?: string;
 };
 
 /**
@@ -235,8 +242,9 @@ export interface ComputeProvider {
   start(ref: ComputeRef, opts?: { worcaFromConfig?: boolean; brokerFromConfig?: boolean; images?: Partial<InstanceSpec['image']> }): Promise<ComputeRef>;
   /**
    * D72, D73: sets the tenant-admin settings on the worca service only, without deploying:
-   * WORCA_TERMINAL_REMOTE, WORCA_ACTIONS_REMOTE, WORCA_EGRESS_MODE / _ALLOW / _DENY in one write,
-   * removes the WORCA_EGRESS_ALLOWLIST earlier instances were created with, and resolves only once
+   * WORCA_TERMINAL_REMOTE, WORCA_ACTIONS_REMOTE, WORCA_EGRESS_MODE / _ALLOW / _DENY (and the other
+   * worcaSettingsVariables) in one write, removes the WORCA_EGRESS_ALLOWLIST earlier instances were
+   * created with and WORCA_BROKER_SYSTEM_BILL_TO when nobody pays (D83), and resolves only once
    * the provider confirms it holds exactly these values (throws otherwise). Nothing else changes:
    * the other variables (secrets among them) are left as they are.
    */

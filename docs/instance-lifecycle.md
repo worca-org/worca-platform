@@ -449,6 +449,41 @@ the org's tenant admins on the instance page; nothing is set until they do, and 
   their next wake, lift, upgrade or reconfigure sets it; the consoles don't show that as "not
   applied yet". Once an admin saves git settings, `setGitSettings` manages the variable instead.
 
+## Who pays for background work
+
+With the credential broker in multi mode (D68), Worca charges every spawn to the person who caused
+it, with the model keys they saved on the instance's key page. Work no signed-in person started
+(automations on git events, schedules nobody edited, chat channels, other background work) is
+charged to `WORCA_BROKER_SYSTEM_BILL_TO`; without it Worca refuses such a run at preflight ("this
+run has no signed-in person to charge"). Per instance, the org's tenant admins pick who that is
+(D83).
+
+- **Who can be picked**: a member of the instance: an active account in one of its teams, or a
+  tenant admin of the org (`instances/bill-to.ts` `isBillToEligible`). Or nobody, the default:
+  such runs stay refused, as before.
+- **Stored** in `instances.bill_to_user`: the person's user id, never a typed address (migration
+  0034). `bill_to_pending` as for the other settings.
+- **Sent** to the worca service only, as `WORCA_BROKER_SYSTEM_BILL_TO` = the person's sign-in
+  address, lower-cased, read when the settings are applied (`worcaSettingsFor`). Nobody is the
+  variable's absence: `setWorcaSettings` deletes it (`removedWorcaVariables`) and confirms it gone,
+  since Worca bills any non-empty value. Create sets it only when someone pays (never, today: a new
+  instance starts with nobody).
+- **Applied** like remote access: running and idle, `reconfigure` restarts Worca (`applying`);
+  suspended or stopped, the next wake, lift or upgrade (`saved`); otherwise 409 `instance_busy`; a
+  change since the request read it, 409 `bill_to_changed`. Picking someone other than yourself
+  needs a passkey session; picking yourself or nobody doesn't. The person picked by another admin
+  is emailed. Audited as `instance.bill_to_set`.
+- **When the person leaves** the instance (removed from the org, from its teams, the team from the
+  instance, demoted from tenant admin without a team, account disabled or deleted), the setting
+  clears: `bill_to_user` becomes NULL, `bill_to_cleared_at` is stamped, `bill_to_pending` set,
+  audited as `instance.bill_to_cleared` (actor `system`), and the tenant admins are emailed. A
+  running idle instance restarts Worca right away, so the variable is removed. The clear runs
+  right after the tenancy change (`releaseBillTo`), when the settings are applied (an apply never
+  sends the address of someone who left), and in the 5-minute cron (`sweepBillTo`) as a backstop;
+  that cron also gives an instance cleared while busy one `reconfigure` once it is idle. The
+  instance page says the person stopped being a member until an admin saves the setting again.
+- **Members** see who pays (their name; the address only for admins and the person themselves).
+
 ## Suspend and wake
 
 - **Idle:** the gate object records a visit every time the gate asks it about a session, which

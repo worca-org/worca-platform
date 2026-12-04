@@ -30,6 +30,7 @@ import { EGRESS_MODES, isLoosening, normalizePolicy, platformEgressHosts, type E
 import { changeInstanceEgress, changeOrgEgress, inheritCounts, instanceEgress, readOrgEgress } from './egress-api';
 import { githubNeedsCheck, gitNeedsMfa, gitView, mergeGitInput, PUSH_AS, type GitInput } from './git';
 import { changeInstanceGit, checkGithub, GithubCheckError, readGit } from './git-api';
+import { billToCandidates, billToPerson, changeBillTo, isBillToEligible, releaseBillTo } from './bill-to';
 import { orgSummary } from './summary';
 import { computeSizes, sizeView } from './sizes';
 import { computeInfo, instanceSettings } from '../providers';
@@ -131,6 +132,8 @@ const AutoUpdateSchema = z.object({ mode: z.enum(AUTO_UPDATE_MODES) });
 const KeepRunningSchema = z.object({ enabled: z.boolean() });
 const RemoteAccessSchema = z.object({ terminal: z.boolean(), actions: z.boolean() }).strict();
 const SizeSchema = z.object({ size: z.string().min(1).max(40) }).strict();
+// D83: a member's user id, or null for nobody.
+const BillToSchema = z.object({ userId: z.string().min(1).max(64).nullable() }).strict();
 // D73: entries are checked one by one after parsing (normalizePolicy), so a bad one is named.
 const HostListSchema = z.array(z.string().max(300)).max(1000);
 const EgressPolicySchema = z.object({ mode: z.enum(EGRESS_MODES), allow: HostListSchema.optional(), deny: HostListSchema.optional() }).strict();
@@ -294,6 +297,9 @@ async function view(env: Env, row: InstanceRow, extras: Extras) {
     // D79: git credentials set from the console; the details are at …/git.
     // `pending` only for settings an admin saved (git_version 0 is the platform's default, D79).
     git: { configured: !!row.git_settings, pending: !!row.git_pending && !!row.git_version },
+    // D83: whether someone pays for background work (who: …/bill-to). `clearedAt`: the platform
+    // cleared it because the person left the instance (until an admin saves it again).
+    billTo: { set: !!row.bill_to_user, pending: !!row.bill_to_pending, clearedAt: row.bill_to_cleared_at ?? null },
     // The compute provider's instance settings: what the provider gets (defaults filled in); the
     // fields are in the org summary (instances.providerFields). Secret fields hold names only.
     providerSettings: instanceSettings(env, row.provider_settings),
@@ -475,6 +481,8 @@ instancesApp.put('/:orgId/instances/:id/teams', admin, async (c) => {
   await auditOrgSafe(c.env, orgId, {
     actorId, actorScope: 'tenant', action: 'instance.teams_changed', targetType: 'instance', targetId: row.id, details: { added, removed },
   });
+  // D83: the person paying for background work may have been in a removed team only.
+  if (lost.length) await releaseBillTo(c.env, { instanceIds: [row.id] });
   return c.json({ teamIds, droppedUsers: lost.length });
 });
 
@@ -789,6 +797,58 @@ instancesApp.put('/:orgId/instances/:id/git', admin, async (c) => {
   }
   const result = await changeInstanceGit(c.env, row, cur, next, actorId);
   return c.json({ ok: true, result, git: gitView(next) });
+});
+
+// ---- who pays for background work (D83) ----
+
+/**
+ * Who is charged for work no signed-in person started (WORCA_BROKER_SYSTEM_BILL_TO). Everyone who
+ * can see the instance reads it: the person's name, and their address only for tenant admins and
+ * the person themselves. Tenant admins also get the people they can pick (`candidates`).
+ * `member: false`: the person stopped being a member and is about to be cleared.
+ */
+instancesApp.get('/:orgId/instances/:id/bill-to', member, async (c) => {
+  const orgId = c.req.param('orgId');
+  const uid = userId(c);
+  const [row] = await visibleRows(c.env, orgId, uid, c.req.param('id'));
+  if (!row) throw new HTTPException(404, { message: 'not_found' });
+  const admin = await isOrgAdmin(c.env, orgId, uid);
+  let billTo = null;
+  if (row.bill_to_user) {
+    const person = await billToPerson(c.env, row.bill_to_user);
+    const you = row.bill_to_user === uid;
+    billTo = {
+      userId: row.bill_to_user,
+      name: person?.name ?? null,
+      email: admin || you ? (person?.email ?? null) : null,
+      you,
+      member: !!person && (await isBillToEligible(c.env, orgId, row.id, row.bill_to_user)),
+    };
+  }
+  const out = { billTo, pending: !!row.bill_to_pending, clearedAt: row.bill_to_cleared_at ?? null };
+  if (!admin) return c.json(out);
+  return c.json({ ...out, candidates: (await billToCandidates(c.env, row)).map((p) => ({ ...p, you: p.id === uid })) });
+});
+
+/**
+ * Sets who pays for background work: `userId` of a member of the instance (in one of its teams, or
+ * a tenant admin), or null for nobody (Worca then refuses such runs). Only tenant admins; charging
+ * someone other than yourself needs a passkey session (it moves spending onto that person's keys),
+ * charging yourself or nobody doesn't. Results as remote access: 'applying' (Worca restarts),
+ * 'saved' (next start), 'unchanged'. Always 200.
+ */
+instancesApp.put('/:orgId/instances/:id/bill-to', admin, async (c) => {
+  const orgId = c.req.param('orgId');
+  const actorId = userId(c);
+  const row = await loadOwned(c.env, orgId, c.req.param('id'));
+  const { userId: next } = await body(c, BillToSchema);
+  if (row.status === 'deleting' || row.status === 'creating') throw new HTTPException(409, { message: 'instance_busy' });
+  if (next && !(await isBillToEligible(c.env, orgId, row.id, next))) throw new HTTPException(400, { message: 'bill_to_not_member' });
+  if (next && next !== actorId && next !== (row.bill_to_user ?? null) && !c.get('session')?.mfa) {
+    throw new HTTPException(403, { message: 'mfa_required' });
+  }
+  const result = await changeBillTo(c.env, row, next, actorId);
+  return c.json({ ok: true, result, billTo: next ? { userId: next } : null });
 });
 
 /**

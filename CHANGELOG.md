@@ -27,6 +27,14 @@
   deployments with automatic enrollment off, or with their own image builds (`images.worca`),
   can pin instances to candidates too. The console names the deployment's own image instead of
   `ghcr.io/worca-org/worca`.
+- Who pays for background work: per instance, tenant admins pick the member who is charged for work
+  no signed-in person started (automations on git events, schedules nobody edited, chat channels),
+  sent to Worca as `WORCA_BROKER_SYSTEM_BILL_TO` (the person's sign-in address, lower-cased). Nobody
+  by default: such runs stay refused until an admin picks someone. Picking someone else needs a
+  passkey and emails them; applying restarts Worca like the other settings. When the person leaves
+  the instance the choice clears, the variable is removed and the admins are told. Read-only for
+  members. Migration `0034_background_bill_to.sql` (D83, docs/instance-lifecycle.md "Who pays for
+  background work").
 
 ### Changed
 

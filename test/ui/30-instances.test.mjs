@@ -385,6 +385,59 @@ describe('org instances', { skip }, () => {
     await t.close();
   });
 
+  it('detail: background work (D83): nobody by default, then a member (emailed), who sees it read-only; back to nobody', async () => {
+    const api = async () => expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}`), 200).json();
+    const settledOp = async (since) => {
+      for (let i = 0; i < 60; i++) {
+        const now = await api();
+        if (now.op?.kind === 'reconfigure' && now.op.startedAt >= since && now.op.status !== 'running') return now;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      throw new Error('the reconfigure operation did not finish');
+    };
+    const t = await pageAs(admin);
+    await t.page.goto(`/o/${orgId}/instances/${inst.id}`);
+    await settled(t.page);
+    assert.match(await t.page.locator('#edit-bill-to').innerText(), /Background work is charged to[\s\S]*Nobody\. Work nobody started themselves/);
+    await t.page.click('#edit-bill-to');
+    await t.page.waitForSelector('input[name="bt"]');
+    assert.ok(await t.page.locator('#bt-go').isDisabled(), 'nothing changed yet');
+    // The member (in the instance's team) and the admin are offered; nobody is the current choice.
+    const options = await t.page.locator('#bt-options').innerText();
+    assert.match(options, /Nobody[\s\S]*current/);
+    assert.ok(options.includes(member.email), 'the team member is offered');
+    const before = await mailMark(member.email);
+    const since = Date.now() - 5000;
+    await t.page.locator('#bt-options label', { hasText: member.email }).click();
+    await t.page.click('#bt-go');
+    await t.page.waitForFunction((email) => (document.querySelector('#bill-to-line')?.textContent || '').includes(email), member.email);
+    assert.equal((await settledOp(since)).op.status, 'done');
+    const bt = expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}/bill-to`), 200).json();
+    assert.deepEqual({ userId: bt.billTo.userId, pending: bt.pending }, { userId: member.id, pending: false });
+    await waitForMail(member.email, { after: before, match: (m) => /pay for background work/.test(m.subject) });
+
+    // The member reads it: "You", no dialog.
+    const m = await pageAs(member);
+    await m.page.goto(`/o/${orgId}/instances/${inst.id}`);
+    await settled(m.page);
+    assert.equal(await m.page.locator('#edit-bill-to').count(), 0);
+    assert.match(await m.page.locator('#bill-to-row').innerText(), /Background work is charged to[\s\S]*You/);
+    m.assertNoErrors();
+    await m.close();
+
+    // Back to nobody: no passkey step, Worca restarts.
+    await t.page.reload();
+    await settled(t.page);
+    await t.page.click('#edit-bill-to');
+    await t.page.locator('#bt-options label', { hasText: 'Nobody' }).click();
+    const since2 = Date.now() - 5000;
+    await t.page.click('#bt-go');
+    await t.page.waitForFunction(() => /^Nobody/.test(document.querySelector('#bill-to-line')?.textContent || ''));
+    assert.equal((await settledOp(since2)).op.status, 'done');
+    t.assertNoErrors();
+    await t.close();
+  });
+
   it('detail: "Change version" lists the published versions, the current one marked and not choosable', async () => {
     const versions = expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}/versions`), 200).json();
     assert.ok(versions.versions.length >= 1);
@@ -461,7 +514,7 @@ describe('org instances', { skip }, () => {
     await t.page.goto(`/o/${orgId}/instances/${inst.id}`);
     await settled(t.page);
     assert.equal(await t.page.locator('#inst-name').innerText(), inst.name);
-    for (const sel of ['#rename', '#del', '#edit-teams', '#edit-policy', '#upgrade', '#change-version', '#edit-remote', '#edit-egress', '#edit-git']) assert.equal(await t.page.locator(sel).count(), 0, sel);
+    for (const sel of ['#rename', '#del', '#edit-teams', '#edit-policy', '#upgrade', '#change-version', '#edit-remote', '#edit-egress', '#edit-git', '#edit-bill-to']) assert.equal(await t.page.locator(sel).count(), 0, sel);
     assert.match(await t.page.locator('.inst-sections').innerText(), /Builders/);
     // D79: members' own GitHub, by default; the key page link is theirs to follow.
     assert.match(await t.page.locator('#git-line').innerText(), /Worca clones, pushes and opens pull requests as you once you paste a GitHub token on the key page/);
@@ -477,6 +530,8 @@ describe('org instances', { skip }, () => {
     assert.match(await t.page.locator('#remote-row').innerText(), /Remote access in Worca[\s\S]*Terminal and actions off/);
     // Outbound network (D73): read-only.
     assert.match(await t.page.locator('#egress-row').innerText(), /Outbound network[\s\S]*Same as the org/);
+    // Who pays for background work (D83): read-only; nobody once the admin set it back.
+    assert.match(await t.page.locator('#bill-to-row').innerText(), /Background work is charged to[\s\S]*Nobody/);
     assert.equal(await t.page.locator('.inst-crumb a').getAttribute('href'), `/o/${orgId}`);
     await shoot(member, `/o/${orgId}/instances/${inst.id}`, 'detail-user');
     t.assertNoErrors();

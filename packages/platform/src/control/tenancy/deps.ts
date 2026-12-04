@@ -41,6 +41,11 @@ export interface InstanceOps {
   stopForAbuse(env: Env, instanceId: string, input: { actorId: string; reason: string; actorRole?: string }): Promise<void>;
   liftStop(env: Env, instanceId: string, input: { actorId: string; actorRole?: string }): Promise<void>;
   deleteInstanceNow(env: Env, instanceId: string, input: { actorId: string }): Promise<void>;
+  /**
+   * D83: clears who pays for background work where that person is no longer a member of the
+   * instance (charged to `userId`, or on one of `instanceIds`). Never throws.
+   */
+  releaseBillTo(env: Env, input: { userId?: string; instanceIds?: string[] }): Promise<number>;
 }
 
 export interface TenancyDeps {
@@ -67,6 +72,7 @@ export function ssoRegistrationBody(input: { providerId: string; domain: string;
 // import here would make a cycle at module evaluation.
 const auth = () => import('../auth/index').then((m) => m.getAuth);
 const instances = () => import('../instances/api');
+const billTo = () => import('../instances/bill-to');
 const ssoRoutes = () => import('./sso-routes');
 
 const defaults: TenancyDeps = {
@@ -124,6 +130,7 @@ const defaults: TenancyDeps = {
     stopForAbuse: async (env, id, input) => (await instances()).stopForAbuse(env, id, input),
     liftStop: async (env, id, input) => (await instances()).liftStop(env, id, input),
     deleteInstanceNow: async (env, id, input) => (await instances()).deleteInstanceNow(env, id, input),
+    releaseBillTo: async (env, input) => (await billTo()).releaseBillTo(env, input),
   },
   fetch: (input, init) => fetch(input, init),
 };

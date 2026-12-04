@@ -613,6 +613,10 @@ const ACTIONS = {
   'instance.size_set': (d, e, n) => `Moved ${n.inst(e.targetId)} to the ${SIZE_LABEL[d.to] || d.to} size${d.from ? ` from ${SIZE_LABEL[d.from] || d.from}` : ''}${d.appliesOnStart ? '; applies when it next starts' : ''}`,
   'instance.egress_set': (d, e, n) => `Gave ${n.inst(e.targetId)} its own outbound network policy: ${egressSay(d.to)}`,
   'instance.egress_reset': (d, e, n) => `${n.cap(n.inst(e.targetId))} follows the org's outbound network policy again`,
+  'instance.bill_to_set': (d, e, n) => (d.to
+    ? `Charged background work on ${n.inst(e.targetId)} to ${n.user(d.to)}${d.appliesOnStart ? '; applies when it next starts' : ''}`
+    : `Nobody pays for background work on ${n.inst(e.targetId)} any more${d.appliesOnStart ? '; applies when it next starts' : ''}`),
+  'instance.bill_to_cleared': (d, e, n) => `${n.cap(n.user(d.from))} stopped being a member of ${n.inst(e.targetId)}: nobody pays for its background work any more`,
   'instance.auto_update_set': (d, e, n) => (d.mode === 'off' ? `Turned automatic updates of ${n.inst(e.targetId)} off`
     : `Set automatic updates of ${n.inst(e.targetId)} to ${d.mode === 'minor' ? 'micro and minor releases' : 'micro releases'}`),
   'instance.keep_running_set': (d, e, n) => (d.enabled ? `Set ${n.inst(e.targetId)} to keep running` : `Let ${n.inst(e.targetId)} sleep when idle again`),
@@ -640,6 +644,7 @@ const ACTIONS = {
 const SAID = {
   'org.created': ['name'], 'org.renamed': ['name'], 'org.key_rotated': ['version'], 'org.policy_updated': ['allowedMethods', 'requiredDomain'], 'org.egress_updated': ['from', 'to'],
   'instance.egress_set': ['to', 'from'], 'instance.egress_reset': ['to', 'from'], 'instance.size_set': ['to', 'from', 'appliesOnStart'],
+  'instance.bill_to_set': ['to', 'from', 'appliesOnStart'], 'instance.bill_to_cleared': ['from', 'reason'],
   'member.role_changed': ['to'], 'invitation.created': ['email', 'role'], 'invitation.resent': ['email'], 'team.created': ['name'], 'team.renamed': ['name'],
   'team.member_added': ['userId'], 'team.member_removed': ['userId'], 'instance.policy_updated': ['requiredMethods'], 'instance.created': ['version'],
   'instance.teams_changed': ['added', 'removed'], 'instance.upgrade_started': ['to'], 'instance.upgraded': ['to'], 'instance.auto_update_set': ['mode'], 'instance.keep_running_set': ['enabled'], 'domain.added': ['domain'],
@@ -793,7 +798,7 @@ function actionLabel(a) {
     'instance.policy_updated': 'Instance sign-in rule changed', 'instance.stopped': 'Instance stopped', 'instance.stop_lifted': 'Instance allowed again',
     'instance.create_started': 'Instance creation started', 'instance.created': 'Instance ready', 'instance.create_failed': 'Instance setup failed',
     'instance.renamed': 'Instance renamed', 'instance.provider_settings_set': 'Hosting settings changed', 'instance.teams_changed': 'Instance access changed', 'instance.upgrade_started': 'Upgrade started',
-    'instance.upgraded': 'Upgraded', 'instance.upgrade_rolled_back': 'Upgrade rolled back', 'instance.auto_update_set': 'Automatic updates changed', 'instance.keep_running_set': 'Keep running changed', 'instance.size_set': 'Compute size changed', 'instance.suspended': 'Fell asleep', 'instance.delete_started': 'Deletion started',
+    'instance.upgraded': 'Upgraded', 'instance.upgrade_rolled_back': 'Upgrade rolled back', 'instance.auto_update_set': 'Automatic updates changed', 'instance.keep_running_set': 'Keep running changed', 'instance.size_set': 'Compute size changed', 'instance.bill_to_set': 'Who pays changed', 'instance.bill_to_cleared': 'Who pays cleared', 'instance.suspended': 'Fell asleep', 'instance.delete_started': 'Deletion started',
     'instance.deleted': 'Instance deleted', 'instance.op_restarted': 'Operation restarted', 'instance.rotate_started': 'Credential renewal started', 'instance.secrets_rotated': 'Credentials renewed', 'auth.signed_in': 'Signed in', 'auth.sign_in_failed': 'Sign-in failed',
     'auth.signed_out': 'Signed out', 'auth.passkey_added': 'Passkey added', 'domain.added': 'Domain added', 'domain.verified': 'Domain verified',
     'domain.verify_failed': 'Domain check failed', 'domain.removed': 'Domain removed', 'sso.registered': 'SSO connected', 'sso.removed': 'SSO removed',

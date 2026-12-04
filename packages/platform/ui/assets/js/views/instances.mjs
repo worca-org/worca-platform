@@ -714,7 +714,30 @@ function egressRow(inst, admin, eg) {
   return html`<button type="button" class="row click inst-rowbtn" id="edit-egress">${body}<div class="r">Change ${icon('chev')}</div></button>`;
 }
 
-function runsSection(inst, admin, eg, git, pfields) {
+// ---- who pays for background work (D83) -------------------------------------------------------
+
+const personName = (who) => (who ? who.name || who.email || 'Someone' : '');
+const BILL_NOBODY = 'Nobody. Work nobody started themselves, such as automations and schedules nobody edited, is refused';
+
+/** Who Worca charges for work no signed-in person started; tenant admins open the dialog, members read it. */
+function billToRow(inst, admin, bt) {
+  if (!bt) return '';
+  const who = bt.billTo;
+  const line = who
+    ? html`${who.you ? 'You' : personName(who)}${who.email && !who.you ? html` <span class="muted">· ${who.email}</span>` : ''}`
+    : BILL_NOBODY;
+  const notes = [];
+  if (who && who.member === false) notes.push(html`<span class="muted" id="bill-to-gone">No longer a member of this instance: nobody will be charged from the next restart.</span>`);
+  if (!who && bt.clearedAt) notes.push(html`<span class="muted" id="bill-to-left">The person who paid stopped being a member on ${dateShort(bt.clearedAt)}.${admin ? ' Pick someone else, or leave it at nobody.' : ''}</span>`);
+  if (bt.pending && inst.op?.status !== 'running') {
+    notes.push(html`<span class="muted" id="bill-to-pending">${inst.status === 'running' ? (admin ? 'Not applied yet: save again to retry.' : 'Not applied yet.') : 'Applies when the instance next starts.'}</span>`);
+  }
+  const body = html`${icon('user')}<div class="t"><b>Background work is charged to</b><span id="bill-to-line">${line}</span>${notes}</div>`;
+  if (!admin || inst.status === 'creating' || inst.status === 'deleting') return html`<div class="row" id="bill-to-row">${body}</div>`;
+  return html`<button type="button" class="row click inst-rowbtn" id="edit-bill-to">${body}<div class="r">Change ${icon('chev')}</div></button>`;
+}
+
+function runsSection(inst, admin, eg, git, pfields, bt) {
   const next = inst.nextScheduledAt ? inst.nextScheduledAt * 1000 : null;
   const sleep = inst.keepRunning
     ? 'Stays awake: Keep running is on'
@@ -729,13 +752,14 @@ function runsSection(inst, admin, eg, git, pfields) {
     ${remoteRow(inst, admin)}
     ${egressRow(inst, admin, eg)}
     ${gitRow(inst, admin, git)}
+    ${billToRow(inst, admin, bt)}
     ${providerRow(inst, admin, pfields)}
     <div class="row">${icon('history')}<div class="t"><b>Next scheduled run</b><span>${next ? html`${dateTime(next)} (${relTime(next)}), woken shortly before` : 'None'}</span></div></div>
     <div class="row">${icon('plus')}<div class="t"><b>Created</b><span>${dateShort(inst.createdAt)}</span></div></div>
   </div></div>`;
 }
 
-function detailMarkup(ctx, inst, admin, policy, eg, git, pfields) {
+function detailMarkup(ctx, inst, admin, policy, eg, git, pfields, bt) {
   const orgId = ctx.orgId;
   return html`<div class="page narrow">
     <div><nav class="crumb inst-crumb" aria-label="Breadcrumb"><a href="${admin ? orgBase(orgId) + '/instances' : orgBase(orgId)}">Instances</a>${icon('chev')}<span>${nameOf(inst)}</span></nav>
@@ -743,7 +767,7 @@ function detailMarkup(ctx, inst, admin, policy, eg, git, pfields) {
         <div class="acts">${admin ? html`<button type="button" class="btn" id="rename">Rename</button>` : ''}${openLink(inst)}</div></div></div>
     ${banners(inst, admin)}
     ${statusCard(inst, admin)}
-    <div class="card stack inst-sections">${accessSection(ctx, inst, admin, policy)}${runsSection(inst, admin, eg, git, pfields)}</div>
+    <div class="card stack inst-sections">${accessSection(ctx, inst, admin, policy)}${runsSection(inst, admin, eg, git, pfields, bt)}</div>
     ${admin ? html`<div class="card danger-zone" id="danger"><div class="card-head"><h2>Delete this instance</h2></div>
       <div class="between"><span class="ink2 inst-danger-t">Deletes its data, its address and its history for good. You confirm by typing its name, with your passkey, and through a link we email you.</span>
       <button type="button" class="btn danger" id="del" ${inst.status === 'deleting' ? 'disabled' : ''}>${icon('trash')}Delete instance</button></div></div>` : ''}
@@ -763,27 +787,29 @@ const detail = {
     const loadPolicy = () => (admin ? api.get(`${path}/policy`).catch(() => null) : Promise.resolve(null));
     const loadEgress = () => api.get(`${path}/egress`).catch(() => null);
     const loadGit = () => api.get(`${path}/git`).catch(() => null);
+    const loadBillTo = () => api.get(`${path}/bill-to`).catch(() => null);
     // The provider's instance settings fields come with the org summary (admins only; they change on deploys, not here).
     const loadFields = () => (admin ? api.get(p`/api/orgs/${orgId}/summary`).then((s) => s.instances?.providerFields || []).catch(() => []) : Promise.resolve([]));
-    let [inst, policy, egress, git, pfields] = await Promise.all([api.get(path), loadPolicy(), loadEgress(), loadGit(), loadFields()]);
+    let [inst, policy, egress, git, pfields, billTo] = await Promise.all([api.get(path), loadPolicy(), loadEgress(), loadGit(), loadFields(), loadBillTo()]);
     if (!ctx.alive()) return;
     let seen = '';
 
     const draw = () => {
-      seen = JSON.stringify([inst, policy, egress, git]);
+      seen = JSON.stringify([inst, policy, egress, git, billTo]);
       document.title = `${nameOf(inst)} · ${brand.product}`;
-      ctx.set(detailMarkup(ctx, inst, admin, policy, egress, git, pfields));
+      ctx.set(detailMarkup(ctx, inst, admin, policy, egress, git, pfields, billTo));
       bind();
     };
     const reload = async ({ withPolicy = false } = {}) => {
       try {
-        const [next, pol, eg, gt] = await Promise.all([api.get(path), withPolicy ? loadPolicy() : Promise.resolve(policy), loadEgress(), loadGit()]);
+        const [next, pol, eg, gt, bt] = await Promise.all([api.get(path), withPolicy ? loadPolicy() : Promise.resolve(policy), loadEgress(), loadGit(), loadBillTo()]);
         if (!ctx.alive()) return;
         inst = next;
         policy = pol;
         egress = eg;
         git = gt;
-        if (JSON.stringify([inst, policy, egress, git]) !== seen) draw();
+        billTo = bt;
+        if (JSON.stringify([inst, policy, egress, git, billTo]) !== seen) draw();
       } catch (e) {
         if (e instanceof ApiError && e.status === 404 && ctx.alive()) {
           toast(`${nameOf(inst)} was deleted`, 'info');
@@ -810,6 +836,7 @@ const detail = {
       $('#edit-size', el)?.addEventListener('click', (e) => busy(e.currentTarget, () => sizeModal()));
       $('#edit-egress', el)?.addEventListener('click', () => egressModal());
       $('#edit-git', el)?.addEventListener('click', () => git && gitModal({ inst, git, path: `${path}/git`, href: instHref(orgId, inst.id), name: nameOf(inst), reload, alive: ctx.alive }));
+      $('#edit-bill-to', el)?.addEventListener('click', () => billToModal());
       $('#edit-policy', el)?.addEventListener('click', () => policyModal());
       $('#edit-provider', el)?.addEventListener('click', () => providerModal());
       $('#del', el)?.addEventListener('click', (e) => busy(e.currentTarget, deleteFlow));
@@ -1087,6 +1114,61 @@ const detail = {
     }
 
     /**
+     * D83: nobody, or one member of the instance (its teams' members and the tenant admins). Charging
+     * someone other than yourself may ask for a passkey first (protectedAction steps up on mfa_required).
+     */
+    function billToModal({ alert = '' } = {}) {
+      const bt = billTo;
+      if (!bt) return;
+      const running = inst.status === 'running';
+      const cur = bt.billTo?.userId || '';
+      const people = bt.candidates || [];
+      const option = (value, title, line) => html`<label class="check"><input type="radio" name="bt" value="${value}" ${value === cur ? 'checked' : ''}><span class="t"><b>${title}${value === cur ? html` <span class="muted">current</span>` : ''}</b><span>${line}</span></span></label>`;
+      const m = openModal(html`<h2>Who pays for background work</h2>
+        <p>Worca charges each run to the person who started it, using the model keys they saved on the instance's key page. Work nobody started themselves on ${nameOf(inst)}, such as automations on git events, schedules nobody edited and chat channels, is charged to the person you pick here.</p>
+        <fieldset class="field inst-fieldset"><legend class="pc-sr">Charged to</legend><div class="checks" id="bt-options">
+          ${option('', 'Nobody', 'Such work is refused')}
+          ${people.map((u) => option(u.id, u.you ? `${personName(u)} (you)` : personName(u), u.email || ''))}
+        </div></fieldset>
+        <p class="hint">Everyone in one of the instance's teams, and the org's tenant admins. They need keys saved on the key page; we email them when you pick them. If they leave the instance, nobody pays again.</p>
+        <div class="banner blue">${icon('info')}<div class="grow">${running ? 'Saving restarts Worca: active runs pause and resume.' : 'It applies when the instance next starts.'}</div></div>
+        ${alertBox('bt-err')}
+        <div class="acts"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="bt-go" disabled>${running ? 'Save and restart Worca' : 'Save'}</button></div>`);
+      showAlert($('#bt-err', m), alert);
+      const go = $('#bt-go', m);
+      const picked = () => $('input[name=bt]:checked', m)?.value ?? null;
+      const retry = () => picked() === cur && bt.pending && running;
+      const sync = () => { go.disabled = picked() === null || (picked() === cur && !retry()); };
+      for (const r of $$('input[name=bt]', m)) r.addEventListener('change', sync);
+      sync();
+      go.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+        const value = picked();
+        if (value === null) return;
+        showAlert($('#bt-err', m), '');
+        let res;
+        try {
+          res = await protectedAction({
+            title: 'Change who pays for background work', typed: false, danger: false,
+            call: () => api.raw('PUT', `${path}/bill-to`, { userId: value || null }),
+          });
+        } catch (x) {
+          const text = (x instanceof ApiError && BILL_TO_REFUSED[x.code]) || errorText(x);
+          await reload().catch(() => {});
+          if (!ctx.alive()) return;
+          if (x?.code === 'bill_to_changed' || x?.code === 'bill_to_not_member' || !m.isConnected) return void billToModal({ alert: text });
+          showAlert($('#bt-err', m), text);
+          return;
+        }
+        if (!res) return;
+        if (m.isConnected) closeModal();
+        const result = res.body?.result;
+        if (result === 'applying') watchOp({ url: path, href: instHref(orgId, inst.id), kind: 'reconfigure', ok: `Who pays on ${nameOf(inst)} changed`, fail: `Who pays on ${nameOf(inst)} couldn't be changed` });
+        toast(result === 'applying' ? 'Saved; Worca is restarting' : result === 'saved' ? 'Saved; applies when the instance next starts' : 'Nothing changed');
+        await reload();
+      }));
+    }
+
+    /**
      * D73: "Same as the org" or an own policy (the shared editor), then a confirmation step in the
      * same dialog. Loosening may ask for a passkey first (protectedAction steps up on mfa_required).
      */
@@ -1173,6 +1255,11 @@ const detail = {
     const SIZE_REFUSED = {
       size_changed: 'Someone changed the size meanwhile. This is the current one; check it and try again.',
       size_not_allowed: "Your plan doesn't include that size. These are the sizes it includes now.",
+      instance_busy: 'Something else is under way on this instance. Try again when it has finished.',
+    };
+    const BILL_TO_REFUSED = {
+      bill_to_changed: 'Someone changed who pays meanwhile. This is the current choice; check it and try again.',
+      bill_to_not_member: 'That person is no longer a member of this instance. Pick someone in one of its teams, or a tenant admin.',
       instance_busy: 'Something else is under way on this instance. Try again when it has finished.',
     };
     const REMOTE_REFUSED = {
