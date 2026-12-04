@@ -910,7 +910,7 @@ function deleteTier(ctx, t) {
 }
 
 async function releasesView(ctx) {
-  const [{ latest, releases, held = [], settings }, stats, news] = await Promise.all([
+  const [{ latest, releases, held = [], settings, image = 'ghcr.io/worca-org/worca' }, stats, news] = await Promise.all([
     api.get('/api/platform/releases'),
     api.get('/api/platform/stats').catch(() => null),
     features.newsletter && can('newsletter.view') ? api.get('/api/platform/newsletter').catch(() => null) : null,
@@ -939,7 +939,7 @@ async function releasesView(ctx) {
         <td class="num">${r.instances}</td>
         ${mayPublish ? html`<td class="pc-nowrap">${recorded(r) ? (r.withdrawn ? html`<button class="btn ghost sm" data-restore="${r.version}">Restore</button>` : html`<button class="btn ghost sm" data-withdraw="${r.version}">Withdraw</button>`) : ''}</td>` : ''}</tr>`)
         : html`<tr><td colspan="${mayPublish ? 5 : 4}" class="empty">No releases recorded.</td></tr>`}</tbody></table></div></div>
-    <p class="hint pc-tight">The latest is <span class="mono">${latest}</span>. Older releases stay deployable; a withdrawn one can't be deployed again until it is restored. Release candidates (<span class="mono">x.y.z-rc.N</span>) are enrolled too but never become the latest: only orgs with release candidates on can pin an instance to one, until its release is out. Each version deploys the image <span class="mono">ghcr.io/worca-org/worca:</span><i>version</i>.</p>
+    <p class="hint pc-tight">The latest is <span class="mono">${latest}</span>. Older releases stay deployable; a withdrawn one can't be deployed again until it is restored. Release candidates (<span class="mono">x.y.z-rc.N</span>) are enrolled too but never become the latest: only orgs with release candidates on can pin an instance to one, until its release is out. Each version deploys the image <span class="mono">${image}:</span><i>version</i>.</p>
     ${held.length ? html`<section class="card pc-tablecard" id="pc-held" aria-labelledby="pc-held-h">
       <div class="card-head pc-cardhead"><h2 id="pc-held-h">Not enrolled yet</h2><span class="sub">Versions on npm that automatic enrollment is holding back.</span></div>
       <div class="tablewrap"><table><thead><tr><th>Version</th><th>Why</th><th>Last checked</th></tr></thead>
@@ -948,7 +948,7 @@ async function releasesView(ctx) {
     </section>` : ''}
     ${news ? newsletterSection(news) : ''}
   </div>`);
-  $('#pc-publish', ctx.el)?.addEventListener('click', () => publish(ctx, latest, total));
+  $('#pc-publish', ctx.el)?.addEventListener('click', () => publish(ctx, latest, total, image));
   $('#pc-rel-edit', ctx.el)?.addEventListener('click', () => releaseSettingsModal(ctx, settings));
   for (const b of $$('[data-withdraw]', ctx.el)) b.addEventListener('click', () => withdraw(ctx, releases.find((r) => r.version === b.dataset.withdraw)));
   for (const b of $$('[data-restore]', ctx.el)) b.addEventListener('click', () => restore(ctx, releases.find((r) => r.version === b.dataset.restore)));
@@ -1053,23 +1053,25 @@ function newsletterSection(n) {
 }
 
 const PUBLISH_ERRORS = {
-  image_not_found: (v) => `There's no image ghcr.io/worca-org/worca:${v}. Push it first, then publish.`,
-  image_version_mismatch: (v, e) => `The image ghcr.io/worca-org/worca:${v} reports ${e?.body?.reports || 'no version'}: an upgrade to it could never finish. Build the image from the release's own tag.`,
+  image_not_found: (v, e, image) => `There's no image ${image}:${v}. Push it first, then publish.`,
+  image_version_mismatch: (v, e, image) => `The image ${image}:${v} reports ${e?.body?.reports || 'no version'}: an upgrade to it could never finish. Build the image from the release's own tag.`,
   release_withdrawn: (v) => `${v} was withdrawn. Restore it from the list instead.`,
-  registry_unavailable: () => "Couldn't reach GHCR to check the image. Try again in a minute.",
-  invalid_body: () => 'Use a version like 1.8.2.',
+  release_out: (v) => `${v.replace(/-rc\.\d+$/, '')} is out already: nobody could pin this candidate any more.`,
+  registry_unavailable: () => "Couldn't reach the registry to check the image. Try again in a minute.",
+  invalid_body: () => 'Use a version like 1.8.2, or 1.9.0-rc.1 for a release candidate.',
 };
-function publish(ctx, latest, total) {
+const PUBLISH_VERSION = /^\d+\.\d+\.\d+(-rc\.\d+)?$/;
+function publish(ctx, latest, total, image) {
   const m = openModal(html`
     <h2>Publish a Worca version</h2>
     <div class="field"><label for="pc-ver">Version</label>
-      <input class="inp mono" id="pc-ver" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="${latest}" pattern="\\d+\\.\\d+\\.\\d+">
-      <span class="hint" id="pc-ver-hint">The image ghcr.io/worca-org/worca with this tag must exist. The latest now is ${latest}.</span></div>
-    <div class="banner blue">${icon('info')}<div class="grow">${total === null ? 'Every instance on another version' : `Up to ${plural(total, 'instance')}`} will show "upgrade available". Nobody is upgraded automatically: each org's admins upgrade when it suits them.</div></div>
+      <input class="inp mono" id="pc-ver" autocomplete="off" spellcheck="false" placeholder="${latest}">
+      <span class="hint" id="pc-ver-hint">The image ${image} with this tag must exist. The latest now is ${latest}. A release candidate (x.y.z-rc.N) is recorded as a candidate only: never the latest, pinned by hand in orgs with release candidates on.</span></div>
+    <div class="banner blue">${icon('info')}<div class="grow">${total === null ? 'Every instance on another version' : `Up to ${plural(total, 'instance')}`} will show "upgrade available" for a release. Nobody is upgraded automatically: each org's admins upgrade when it suits them.</div></div>
     ${alertBox('pc-ver-err')}
     <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="pc-ver-go" disabled>Publish</button></div>`);
   const inp = $('#pc-ver', m), go = $('#pc-ver-go', m), err = $('#pc-ver-err', m);
-  const valid = () => /^\d+\.\d+\.\d+$/.test(inp.value.trim());
+  const valid = () => PUBLISH_VERSION.test(inp.value.trim());
   inp.addEventListener('input', () => { go.disabled = !valid(); showAlert(err, ''); });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && valid()) go.click(); });
   go.addEventListener('click', () => busy(go, async () => {
@@ -1081,9 +1083,15 @@ function publish(ctx, latest, total) {
     } catch (e) {
       const text = PUBLISH_ERRORS[e.code];
       if (!text) throw e;
-      // The version itself is wrong: under the field. GHCR unreachable: the action as a whole.
-      if (e.code === 'registry_unavailable') showAlert(err, text(version, e));
-      else fieldError(inp, text(version, e));
+      // The version itself is wrong: under the field. The registry unreachable: the action as a whole.
+      if (e.code === 'registry_unavailable') showAlert(err, text(version, e, image));
+      else fieldError(inp, text(version, e, image));
+      return;
+    }
+    closeModal();
+    if (res.body.rc) {
+      toast(`Release candidate ${version} published; orgs with release candidates on can pin an instance to it`);
+      ctx.refresh();
       return;
     }
     closeModal();

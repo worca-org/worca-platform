@@ -11,10 +11,10 @@ import { deps } from './deps';
 import { purgeUser } from './lifecycle';
 import { can, getPlatformRoles, PLATFORM_ROLES, requireCap, strongestRole } from './roles';
 import { actor, fail, field, notifyUsers, orgOwner, parseBody as parseJson, tryDecrypt, userProfile } from './util';
-import { compareVersions, imageSources, isRc, isVersion, isWithdrawn, latestWorcaVersion, rcRunsHosted, releaseCandidates, runsHosted } from '../instances/images';
+import { compareVersions, imageSources, isRc, isVersion, isWithdrawn, latestWorcaVersion, rcRunsHosted, releaseCandidates, releaseOf, runsHosted } from '../instances/images';
 import { STALE_AFTER_MS } from '../instances/crons';
 import { checkImage } from '../instances/registry';
-import { enrollRelease, MAX_SOAK_HOURS, releaseSettings, restoreRelease, setReleaseSettings, withdrawRelease } from '../instances/releases';
+import { enrollCandidate, enrollRelease, MAX_SOAK_HOURS, releaseSettings, restoreRelease, setReleaseSettings, withdrawRelease } from '../instances/releases';
 import { hostFor, instanceUrl } from '../instances/api';
 import { productNameOf } from '../../shared/site';
 import { supportApp } from './support-routes';
@@ -686,11 +686,18 @@ platformApp.get('/worca-version', requireCap('platform.view'), async (c) => c.js
  * for the cases automatic enrollment skips or holds. 422 when the image tag isn't on GHCR or
  * reports another version (an upgrade to it could never finish), 409 for a withdrawn release
  * (restore it instead), 502 when GHCR can't be asked.
+ *
+ * A release candidate (x.y.z-rc.N, D80) is recorded the same way after the same image check, but
+ * only as a candidate: never the latest, offered to nobody, pinnable by orgs with release
+ * candidates on. That is how a deployment with automatic enrollment off, or one that runs its own
+ * image builds (images.worca), gets a candidate at all. 409 `release_out` once its release is
+ * recorded (nobody could pin it any more).
  */
 platformApp.put('/worca-version', requireCap('system.settings'), async (c) => {
   const me = await staff(c);
-  const { version } = await parseJson(c, z.object({ version: z.string().regex(/^\d+\.\d+\.\d+$/) }));
-  if (!runsHosted(version)) fail(422, 'version_unsupported');
+  const { version } = await parseJson(c, z.object({ version: z.string().regex(/^\d+\.\d+\.\d+(-rc\.\d+)?$/) }));
+  const rc = isRc(version);
+  if (rc ? !rcRunsHosted(version) : !runsHosted(version)) fail(422, 'version_unsupported');
   if (await isWithdrawn(c.env, version)) fail(409, 'release_withdrawn');
   // The local stack (scripts/dev.mjs) deploys the stub instance server, not images.
   const image = c.env.LOCAL_DEV === '1' && c.env.RELEASE_IMAGE_CHECK === 'off' ? { status: 'ok' as const } : await checkImage(version, deps().fetch, imageSources(c.env).worca);
@@ -698,6 +705,14 @@ platformApp.put('/worca-version', requireCap('system.settings'), async (c) => {
   if (image.status === 'mismatch') return c.json({ error: 'image_version_mismatch', reports: image.label }, 422);
   // Returned, not thrown: the app's error handler turns 5xx exceptions into internal_error.
   if (image.status === 'unavailable') return c.json({ error: 'registry_unavailable' }, 502);
+  if (rc) {
+    const out = await c.env.DB.prepare('SELECT 1 FROM worca_releases WHERE version = ?').bind(releaseOf(version)).first();
+    if (out) fail(409, 'release_out');
+    await enrollCandidate(c.env, version, { by: me.id, source: 'manual' });
+    await c.env.DB.prepare('DELETE FROM release_holds WHERE version = ?').bind(version).run();
+    await auditPlatform(c.env, { actorId: me.id, actorRole: me.role, action: 'platform.release_enrolled', targetType: 'release', targetId: version, details: { source: 'manual', rc: true } });
+    return c.json({ ok: true, version, rc: true, instancesNotified: 0 });
+  }
   const r = await enrollRelease(c.env, version, { by: me.id, source: 'manual', latest: 'always' });
   await c.env.DB.prepare('DELETE FROM release_holds WHERE version = ?').bind(version).run();
   await auditPlatform(c.env, { actorId: me.id, actorRole: me.role, action: 'platform.worca_version_set', targetType: 'setting', targetId: 'worca_version', details: { version, instances: r.instancesNotified } });
@@ -763,7 +778,7 @@ platformApp.get('/releases', requireCap('platform.view'), async (c) => {
     .filter((h) => !byVersion.get(String(h.version))?.publishedAt)
     .map((h) => ({ version: String(h.version), reason: String(h.reason), reports: h.reason === 'label_mismatch' ? String(h.detail ?? '') || null : null, firstSeenAt: Number(h.firstSeenAt), checkedAt: Number(h.checkedAt) }))
     .sort((a, b) => versionDesc(a.version, b.version));
-  return c.json({ latest, releases: list, held, settings: await releaseSettings(c.env) });
+  return c.json({ latest, releases: list, held, settings: await releaseSettings(c.env), image: imageSources(c.env).worca });
 });
 
 const versionParam = (c: Context<AppContext>): string => {

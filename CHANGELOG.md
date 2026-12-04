@@ -22,6 +22,11 @@
 - `Site.hostedName` (`siteOf`) and `brand.hosted` in the console: the hosted service inside a
   sentence, `serviceName` if set, else "hosted <productName>"; the shell carries it as
   `data-hosted`, server-rendered pages carry `data-product` for their scripts.
+- Releases: a superadmin can publish a release candidate (`x.y.z-rc.N`) by hand, with the same
+  image check. It is recorded as a candidate only (never the latest, offered to nobody), so
+  deployments with automatic enrollment off, or with their own image builds (`images.worca`),
+  can pin instances to candidates too. The console names the deployment's own image instead of
+  `ghcr.io/worca-org/worca`.
 
 ### Changed
 

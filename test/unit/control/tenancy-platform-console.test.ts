@@ -346,6 +346,37 @@ describe('releases (P10, D77)', () => {
     expect(await json<{ version: string }>(call('GET', '/api/platform/worca-version', as(support)))).toEqual({ version: '1.9.0' });
   });
 
+  it('records a release candidate published by hand as a candidate only (D80), after the same image check', async () => {
+    await testEnv.DB.prepare("INSERT INTO platform_settings (key, value, updated_at) VALUES ('release_auto_enroll', 'off', 0)").run();
+    expect((await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '2.0.0-rc.1' } })).status).toBe(422); // no image
+    tags.set('2.0.0-rc.1', 200);
+    const res = await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '2.0.0-rc.1' } });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ ok: true, version: '2.0.0-rc.1', rc: true, instancesNotified: 0 });
+    expect(reg.requests.some((r) => r.url === 'https://ghcr.io/v2/worca-org/worca/manifests/2.0.0-rc.1')).toBe(true);
+    // Never the latest, offered to nobody; listed as a deployable candidate, by its publisher.
+    expect(await json<{ version: string }>(call('GET', '/api/platform/worca-version', as(support)))).toEqual({ version: '1.9.0' });
+    const { releases, image } = await json<{ image: string; releases: { version: string; rc: boolean; deployable: boolean; latest: boolean; source: string; publishedBy: string }[] }>(
+      call('GET', '/api/platform/releases', as(support)),
+    );
+    expect(image).toBe('ghcr.io/worca-org/worca');
+    expect(releases.find((r) => r.version === '2.0.0-rc.1')).toMatchObject({ rc: true, deployable: true, latest: false, source: 'manual', publishedBy: root.id });
+    const audit = await testEnv.DB.prepare("SELECT details FROM audit_platform WHERE action = 'platform.release_enrolled' AND target_id = '2.0.0-rc.1'").first<{ details: string }>();
+    expect(JSON.parse(audit?.details ?? '{}')).toEqual({ source: 'manual', rc: true });
+
+    // Once its release is recorded, a candidate of it can't be published any more (nobody could pin it).
+    tags.set('2.0.0', 200);
+    tags.set('2.0.0-rc.2', 200);
+    expect((await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '2.0.0' } })).status).toBe(200);
+    const out = await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '2.0.0-rc.2' } });
+    expect(out.status).toBe(409);
+    expect(await json(out)).toMatchObject({ error: 'release_out' });
+    // A candidate of a release older than the hosted minimum, and anything that isn't x.y.z or x.y.z-rc.N.
+    tags.set('1.8.0-rc.1', 200);
+    expect(await json(await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '1.8.0-rc.1' } }))).toEqual({ error: 'version_unsupported' });
+    expect((await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '2.1.0-beta.1' } })).status).toBe(400);
+  });
+
   it('refuses a version older than the hosted minimum (422) and never deploys one', async () => {
     tags.set('1.8.0', 200);
     const res = await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '1.8.0' } });
@@ -410,8 +441,11 @@ describe('releases (P10, D77)', () => {
     ]);
     expect((await call('POST', '/api/platform/releases/2.1.0-rc.1/withdraw', { ...as(root), body: { reason: 'Broken clone' } })).status).toBe(200);
     expect((await list()).find((r) => r.version === '2.1.0-rc.1')).toMatchObject({ deployable: false, withdrawn: { reason: 'Broken clone' } });
-    // A candidate is never published as the latest by hand.
-    expect((await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '2.1.0-rc.2' } })).status).toBe(400);
+    // A withdrawn candidate is restored, never published again; one published by hand never becomes the latest.
+    expect((await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '2.1.0-rc.1' } })).status).toBe(409);
+    reg.images.set('2.1.0-rc.2', {});
+    expect((await call('PUT', '/api/platform/worca-version', { ...as(root), body: { version: '2.1.0-rc.2' } })).status).toBe(200);
+    expect(await json<{ version: string }>(call('GET', '/api/platform/worca-version', as(support)))).toEqual({ version: '2.0.0' });
   });
 
   it('D80: release candidates are switched per org by staff with tenant rights, and audited', async () => {
