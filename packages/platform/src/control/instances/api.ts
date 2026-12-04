@@ -61,6 +61,9 @@ export interface InstanceRow {
   git_pending: number; // 1 = not yet known to be applied at the compute provider
   git_broker_applied: string | null; // hash of the broker git variables its running deployment has (git-api.ts brokerGitHash)
   provider_settings?: string | null; // {"provider", "values"}: the instance's provider settings (0032)
+  bill_to_user?: string | null; // migration 0034 (D83): who background work is charged to (user id); NULL = nobody
+  bill_to_pending?: number; // 1 = not yet known to be applied on the worca service
+  bill_to_cleared_at?: number | null; // when the platform cleared bill_to_user because the person left (ms)
 }
 
 /**

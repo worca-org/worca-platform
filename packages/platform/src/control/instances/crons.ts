@@ -6,6 +6,7 @@ import { pruneOps } from './progress';
 import { refreshDueComputeFacts } from './compute-facts';
 import { refreshProviderStatus } from './provider-status';
 import { autoRefresh, autoUpdate } from './auto-update';
+import { sweepBillTo } from './bill-to';
 import { featureOn } from '../features';
 import { pruneUnconfirmed, shredExpired } from '../newsletter/core';
 import { pruneInvitations, pruneMailMessages, pruneSessions, pruneSupportRequests, pruneVerifications } from '../system/retention';
@@ -123,6 +124,13 @@ export async function runCrons(controller: ScheduledController, env: Env, _ctx: 
       await autoRefresh(env, scheduledTime);
     } catch (err) {
       console.error(JSON.stringify({ at: 'instances.cron', job: 'autoRefresh', message: (err as Error).message }));
+    }
+    // D83: nobody who left an instance keeps paying for its background work (a backstop for the
+    // clear that follows each membership change), and a clear made while busy gets applied.
+    try {
+      await sweepBillTo(env);
+    } catch (err) {
+      console.error(JSON.stringify({ at: 'instances.cron', job: 'sweepBillTo', message: (err as Error).message }));
     }
     // D69: the superadmins' hourly digest of new access requests (imported lazily: it pulls in
     // tenancy). Mail of the access-requests module, so only while it is on (2.4).

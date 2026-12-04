@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Who pays for background work: per instance, tenant admins pick the member who is charged for work
+  no signed-in person started (automations on git events, schedules nobody edited, chat channels),
+  sent to Worca as `WORCA_BROKER_SYSTEM_BILL_TO` (the person's sign-in address, lower-cased). Nobody
+  by default: such runs stay refused until an admin picks someone. Picking someone else needs a
+  passkey and emails them; applying restarts Worca like the other settings. When the person leaves
+  the instance the choice clears, the variable is removed and the admins are told. Read-only for
+  members. Migration `0034_background_bill_to.sql` (D83, docs/instance-lifecycle.md "Who pays for
+  background work").
+
 ## @worca/platform 1.0.0-rc.2, @worca/create-platform 1.0.0-rc.2
 
 - The repository moved to [worca-org/worca-platform](https://github.com/worca-org/worca-platform).

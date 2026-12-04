@@ -141,7 +141,7 @@ instance operation (`src/control/instances/ops.ts`):
 | `deploy(ref, images, kinds?)` | create, upgrade | Set the images and deploy every service, or only `kinds`. Return the ref with new deployment ids. |
 | `stop(ref)` | suspend, stop | Stop all services, keeping the volumes. Resolve only once nothing runs. Throw if that doesn't happen in time, and the step is retried. |
 | `start(ref, opts)` | wake, lift | Start them again. With `worcaFromConfig` / `brokerFromConfig`, deploy from the current configuration, so variables changed while stopped apply. With `images`, run those images. |
-| `setWorcaSettings(ref, s)` | reconfigure | Write `worcaSettingsVariables(s)` and the size's ceiling on worca, and remove `WORCA_EGRESS_ALLOWLIST`. Read them back and throw if they differ. Don't deploy. |
+| `setWorcaSettings(ref, s)` | reconfigure | Write `worcaSettingsVariables(s)` and the size's ceiling on worca, and remove `removedWorcaVariables(s)` (`WORCA_EGRESS_ALLOWLIST`, and `WORCA_BROKER_SYSTEM_BILL_TO` when nobody pays, D83). Read them back and throw if they differ. Don't deploy. |
 | `restartWorca(ref)` | reconfigure | Deploy worca from its current configuration. |
 | `worcaDeploymentState(ref)` | reconfigure | `running`, `starting` or `failed` for the deployment `restartWorca` made. |
 | `setGitSettings(ref, git)` | git settings | Upsert the given git variables on worca and the broker, and remove the managed names that aren't given (`gitDiff`). Read back and throw naming variables, never values. |

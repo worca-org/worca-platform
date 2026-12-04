@@ -573,10 +573,10 @@ export function automaticUpgradeMail(
   };
 }
 
-// ---- settings on the worca service: remote access (D72), outbound network policy (D73), size (D78), git (D79) ----
+// ---- settings on the worca service: remote access (D72), outbound network policy (D73), size (D78), git (D79), who pays (D83) ----
 
 /** Something a tenant admin changed is not yet known to be applied on the worca service. */
-const settingsPending = (row: InstanceRow) => !!(row.remote_pending || row.egress_pending || row.size_pending || row.git_pending);
+const settingsPending = (row: InstanceRow) => !!(row.remote_pending || row.egress_pending || row.size_pending || row.git_pending || row.bill_to_pending);
 
 /**
  * Sets everything a tenant admin controls on the worca service, as the row says now (no deploy).
@@ -665,7 +665,7 @@ async function reconfigureOp(ctx: OpsContext, p: OpParams): Promise<OpResult> {
       await clearSettingsPending(env, id, applied);
       const res = await env.DB.prepare(
         `UPDATE instances SET pending_op = NULL, updated_at = ? WHERE id = ? AND status = 'running' AND pending_op = 'reconfigure'
-           AND remote_pending = 0 AND egress_pending = 0 AND size_pending = 0 AND git_pending = 0`,
+           AND remote_pending = 0 AND egress_pending = 0 AND size_pending = 0 AND git_pending = 0 AND bill_to_pending = 0`,
       )
         .bind(Date.now(), id)
         .run();

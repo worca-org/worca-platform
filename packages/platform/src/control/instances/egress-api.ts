@@ -6,6 +6,7 @@ import type { Env } from '../env';
 import type { FieldContext } from '../keys-api';
 import type { WorcaSettings } from '../providers/types';
 import { auditOrgSafe, remoteAccessOf, startOp, type InstanceRow } from './api';
+import { billToFor } from './bill-to';
 import { deps } from './deps';
 import { computeSizes } from './sizes';
 import { egressVariables, OPEN_POLICY, platformEgressHosts, samePolicy, type EgressMode, type EgressPolicy } from './egress';
@@ -95,18 +96,23 @@ export interface AppliedSettings {
   /** D79: the broker's git variables as brokerGitHash, and whether the running broker lacks them (it restarts). */
   brokerHash?: string | null;
   brokerRestart?: boolean;
+  /** D83: the user id whose address was set as WORCA_BROKER_SYSTEM_BILL_TO, null: removed (absent in older step results). */
+  billTo?: string | null;
 }
 
 /**
- * Everything the reconfigure op sets on the worca service (D72, D73) for `row` as it is now. Takes
- * the row's egress_version before reading the org's policy: a change of the org's policy in between
- * moves egress_version on, so clearing egress_pending with the version taken here fails and the
- * change stays pending (never cleared without being applied).
+ * Everything the reconfigure op sets on the worca service (D72, D73, D78, D79, D83) for `row` as it
+ * is now. Takes the row's egress_version before reading the org's policy: a change of the org's
+ * policy in between moves egress_version on, so clearing egress_pending with the version taken here
+ * fails and the change stays pending (never cleared without being applied). Who pays for background
+ * work (D83) is the person's current address, and only while they are still a member of the
+ * instance (bill-to.ts billToFor clears it otherwise).
  */
 export async function worcaSettingsFor(env: Env, row: InstanceRow): Promise<{ settings: WorcaSettings; applied: AppliedSettings }> {
   const remote = remoteAccessOf(row);
   const { effective } = await instanceEgress(env, row);
   const size = computeSizes(env).of(row);
+  const billTo = await billToFor(env, row);
   return {
     settings: {
       ...remote,
@@ -114,8 +120,9 @@ export async function worcaSettingsFor(env: Env, row: InstanceRow): Promise<{ se
       size: { cpu: size.vcpu, memoryMb: size.memoryMb, maxParallel: size.maxParallel, maxParallelScripts: size.maxParallelScripts },
       // D79: until a tenant admin saves git settings, members' own GitHub tokens are used by default.
       ...(row.git_version ? {} : { ghAsPerson: 'prefer' as const }),
+      ...(billTo.email ? { systemBillTo: billTo.email } : {}),
     },
-    applied: { ...remote, egressVersion: row.egress_version ?? 0, size: size.id, gitVersion: row.git_version ?? 0 },
+    applied: { ...remote, egressVersion: row.egress_version ?? 0, size: size.id, gitVersion: row.git_version ?? 0, billTo: billTo.userId },
   };
 }
 
@@ -130,6 +137,9 @@ export async function clearSettingsPending(env: Env, id: string, applied: Applie
       : []),
     ...(applied.gitVersion !== undefined
       ? [env.DB.prepare(`UPDATE instances SET git_pending = 0 WHERE id = ? AND git_version = ?`).bind(id, applied.gitVersion)]
+      : []),
+    ...(applied.billTo !== undefined
+      ? [env.DB.prepare(`UPDATE instances SET bill_to_pending = 0 WHERE id = ? AND bill_to_user IS ?`).bind(id, applied.billTo)]
       : []),
   ]);
 }
