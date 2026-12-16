@@ -61,13 +61,13 @@
     "prepack": "node scripts/build.mjs && node scripts/copy-legal.mjs"
   },
   "dependencies": {
-    "@better-auth/kysely-adapter": "^1.7.7",
-    "@better-auth/passkey": "^1.7.7",
-    "@better-auth/sso": "^1.7.7",
-    "better-auth": "^1.7.7",
+    "@better-auth/kysely-adapter": "^1.7.30",
+    "@better-auth/passkey": "^1.7.30",
+    "@better-auth/sso": "^1.7.30",
+    "better-auth": "^1.7.30",
     "hono": "^4.13.13",
-    "jose": "^6.2.12",
-    "kysely": "^0.29.6",
+    "jose": "^6.3.1",
+    "kysely": "^0.29.9",
     "kysely-d1": "^0.4.0",
     "zod": "^4.6.5"
   },
