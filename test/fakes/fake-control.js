@@ -18,7 +18,19 @@ export class FakeControlRpc extends WorkerEntrypoint {
   }
   async renewToken(input) { calls.push(['renewToken', input]); return script.renew; }
   async requestSuspend(instanceId) { calls.push(['requestSuspend', instanceId]); }
-  async requestWake(instanceId, reason) { calls.push(['requestWake', instanceId, reason]); }
+  // script.wakeFails: how many wake requests throw first
+  async requestWake(instanceId, reason) {
+    calls.push(['requestWake', instanceId, reason]);
+    if (script.wakeFails > 0) { script.wakeFails -= 1; throw new Error('control plane down'); }
+  }
+  // script.webhookSecret: the signature is checked for real against it (D84)
+  async verifyGithubWebhook(instanceId, signature, body) {
+    calls.push(['verifyGithubWebhook', instanceId]);
+    if (!script.webhookSecret) return false;
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(script.webhookSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, body));
+    return signature === `sha256=${[...mac].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+  }
   // script.wakePhase: 'starting' | 'waiting' | null (G1)
   async wakePhase(instanceId) { calls.push(['wakePhase', instanceId]); return script.wakePhase ?? null; }
   async calls() { return calls; }

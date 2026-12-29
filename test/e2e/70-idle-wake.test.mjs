@@ -4,10 +4,12 @@
 // SCHEDULE_WAKE_LEAD_SECONDS=30.
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { skipUnlessUp, IDLE_SECONDS, GATE_PORT } from './lib/config.mjs';
+import { createHmac } from 'node:crypto';
+import { skipUnlessUp, IDLE_SECONDS, GATE_PORT, instanceOrigin } from './lib/config.mjs';
 import {
   eventually, expectStatus, gateState, getInstance, instanceFetch, instanceFixture, setStubReport, signInToInstance, sleep, stubAdmin, stubInstance, waitForStatus,
 } from './lib/flows.mjs';
+import { request } from './lib/http.mjs';
 
 const skip = await skipUnlessUp({ needFast: true });
 const RECHECK_SECONDS = Number(process.env.E2E_RECHECK_SECONDS || 10);
@@ -68,6 +70,41 @@ describe('idle suspend and wake', { skip }, () => {
     const woke = await waitForStatus(admin, orgId, inst.id, 'running', (nextScheduledAt - Math.floor(Date.now() / 1000) + 60) * 1000);
     assert.ok(Date.now() / 1000 < nextScheduledAt, `woke before the scheduled run (${woke.status})`);
     await setStubReport(inst.id, { nextScheduledAt: null });
+  });
+});
+
+describe('GitHub webhook (D84)', { skip }, () => {
+  it('a signed delivery reaches a running instance and wakes a suspended one; an unsigned or idle one does not', async () => {
+    const { admin, orgId, inst } = await instanceFixture('hook');
+    const secret = `hook-secret-${Date.now()}-0123456789`;
+    const deliver = async (event, payload, key = secret) => {
+      const body = JSON.stringify(payload);
+      return request(`${instanceOrigin(inst.host)}/api/ingress/github`, {
+        method: 'POST', body,
+        headers: { 'content-type': 'application/json', 'x-github-event': event, 'x-github-delivery': `d-${Date.now()}`, 'x-hub-signature-256': `sha256=${createHmac('sha256', key).update(body).digest('hex')}` },
+      });
+    };
+    const opened = { action: 'opened', issue: { number: 1 }, repository: { full_name: 'acme/shop' } };
+    assert.equal((await deliver('issues', opened)).status, 404, 'no secret stored yet');
+
+    const path = `/api/orgs/${orgId}/instances/${inst.id}`;
+    expectStatus(await admin.put(`${path}/git`, { version: 0, webhook: { secret } }), 200, 'store the secret');
+    await eventually(async () => {
+      const g = expectStatus(await admin.get(`${path}/git`), 200).json();
+      return !g.pending && (await stubInstance(inst.id)).state === 'running';
+    }, { timeoutMs: 60_000, what: 'secret applied' });
+    await eventually(async () => (await deliver('issues', opened)).status === 202, { what: 'delivered to the running instance' });
+    const seen = expectStatus(await stubAdmin('GET', `/${inst.id}/requests`), 200).json().requests.filter((r) => r.path === '/api/ingress/github');
+    assert.ok(seen.length >= 1 && seen.every((r) => r.identity === false), 'forwarded without an identity token');
+
+    await setStubReport(inst.id, { suspendable: true, pipelines: {} });
+    await waitForStatus(admin, orgId, inst.id, 'suspended', SUSPEND_TIMEOUT);
+    assert.equal((await deliver('issues', opened, 'not-the-secret-0123456789')).status, 404);
+    assert.equal((await deliver('ping', {})).status, 202);
+    await sleep(3000);
+    assert.equal((await getInstance(admin, orgId, inst.id)).status, 'suspended', 'neither woke it');
+    assert.equal((await deliver('issues', opened)).status, 202);
+    await waitForStatus(admin, orgId, inst.id, 'running', 60_000);
   });
 });
 

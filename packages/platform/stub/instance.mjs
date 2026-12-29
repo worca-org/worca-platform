@@ -360,6 +360,12 @@ async function handleInstance(req, res, url) {
     remember(inst, { at: Date.now(), method: req.method, path: url.pathname, host, status: 502 });
     return sendJson(res, 502, { error: 'instance_not_running', state: inst.state });
   }
+  // Like worca: GitHub's webhook proves itself with its signature, not an identity token (D84).
+  if (req.method === 'POST' && url.pathname === '/api/ingress/github') {
+    await readBody(req).catch(() => null);
+    remember(inst, { at: Date.now(), method: req.method, path: url.pathname, host, status: 202, identity: IDENTITY_HEADER in req.headers });
+    return sendJson(res, 202, { ok: true });
+  }
   const v = await verifyIdentity(req.headers[IDENTITY_HEADER], host, nowFor(inst));
   if (!v.ok) {
     log('instance.unauthorized', { id: inst.id, host, path: url.pathname, reason: v.reason });

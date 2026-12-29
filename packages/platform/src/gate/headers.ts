@@ -23,14 +23,14 @@ export function forwardedCookies(header: string | null): string | null {
   return kept.length ? kept.map(([n, v]) => `${n}=${v}`).join('; ') : null;
 }
 
-/** Request headers for the instance: no client identity header, no gate cookies, our token. */
-export function upstreamHeaders(incoming: Headers, host: string, token: string): Headers {
+/** Request headers for the instance: no client identity header, no gate cookies, our token (none for a webhook, D84). */
+export function upstreamHeaders(incoming: Headers, host: string, token: string | null): Headers {
   const headers = new Headers(incoming);
   headers.delete(IDENTITY_HEADER);
   headers.delete('cookie');
   const cookies = forwardedCookies(incoming.get('cookie'));
   if (cookies) headers.set('cookie', cookies);
-  headers.set(IDENTITY_HEADER, token);
+  if (token !== null) headers.set(IDENTITY_HEADER, token);
   headers.set('x-forwarded-host', host);
   return headers;
 }

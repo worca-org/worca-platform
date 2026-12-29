@@ -89,6 +89,9 @@ export type SessionFilter = { userId: string } | { cpSessionId: string } | { all
  * Called by the gate over its service binding to the control plane (D45).
  * Implemented by `ControlRpc` in src/control/rpc.ts.
  */
+/** What wakes a suspended instance. */
+export type WakeReason = 'visit' | 'schedule' | 'webhook';
+
 export interface ControlRpcApi {
   /** One-time sign-in code -> identity token. Null when unknown, used, expired or for another host. */
   exchangeCode(code: string, host: string): Promise<CodeExchange | null>;
@@ -96,8 +99,10 @@ export interface ControlRpcApi {
   renewToken(input: { cpSessionId: string; userId: string; host: string }): Promise<TokenRenewal | null>;
   /** The gate object's idle alarm fired and the instance is suspendable (D27). */
   requestSuspend(instanceId: string): Promise<void>;
-  /** A visit or a schedule needs a suspended instance running again (D27, D56). */
-  requestWake(instanceId: string, reason: 'visit' | 'schedule'): Promise<void>;
+  /** A visit, a schedule or a webhook needs a suspended instance running again (D27, D56, D84). */
+  requestWake(instanceId: string, reason: WakeReason): Promise<void>;
+  /** D84: whether `signature` (X-Hub-Signature-256) signs `body` with the instance's webhook secret; false without one. */
+  verifyGithubWebhook(instanceId: string, signature: string, body: ArrayBuffer): Promise<boolean>;
   /**
    * G1: how far a wake has got, for the gate's starting page: `starting` while the services are
    * redeployed, `waiting` until worca's first heartbeat; null when no wake is under way.

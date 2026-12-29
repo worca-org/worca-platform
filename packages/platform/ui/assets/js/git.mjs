@@ -46,7 +46,7 @@ const radio = (name, value, checked, title, sub = '') =>
 /** Field ids for the API's `field` in a refusal. */
 const FIELD_IDS = {
   'github.appId': 'gt-app-id', 'github.privateKey': 'gt-app-key', 'github.installationId': 'gt-app-inst', 'github.clientSecret': 'gt-app-secret',
-  'github.token': 'gt-token', 'azure.token': 'gt-ado', 'bitbucket.token': 'gt-bb-token', 'bitbucket.email': 'gt-bb-email',
+  'github.token': 'gt-token', 'azure.token': 'gt-ado', 'bitbucket.token': 'gt-bb-token', 'bitbucket.email': 'gt-bb-email', 'webhook.secret': 'gt-hook-secret',
   'identity.name': 'gt-id-name', 'identity.email': 'gt-id-email', cloneAllow: 'gt-clone',
 };
 const REFUSED = {
@@ -55,6 +55,7 @@ const REFUSED = {
   git_private_key_invalid: 'Paste the whole private key file (.pem), from -----BEGIN to -----END.',
   git_installation_invalid: 'The installation ID is a number, from the URL of the installation (…/installations/123456).',
   git_token_invalid: 'This doesn’t look like a token: paste it without spaces.',
+  git_webhook_secret_invalid: 'At least 16 characters, without spaces.',
   git_email_invalid: 'Enter an email address.',
   git_identity_invalid: 'Enter a name (with the email address).',
   git_clone_allow_invalid: 'One per line: a host and path such as github.com/acme/* or dev.azure.com/acme/project/repo.',
@@ -103,6 +104,15 @@ export function gitModal({ inst, git: g, path, href, name, reload, alive, alert 
       <div id="gt-tok" class="field"><label for="gt-token">Token</label><input class="inp" id="gt-token" type="password" autocomplete="off" placeholder="github_pat_…">
         <span class="hint">${tok ? stored(`${tok.login ? `${tok.login}, ` : ''}…${tok.last4}`, tok.setAt) : 'Pushes and pull requests show the account that owns it, often a bot account.'}</span></div>
 
+      <label class="row" for="gt-hook">${icon('activity')}<div class="t"><b>GitHub webhook</b><span>Wakes this instance for new work</span></div>
+        <div class="r"><span class="switch"><input type="checkbox" id="gt-hook" ${g.webhook ? 'checked' : ''}><i></i></span></div></label>
+      <div class="stack" id="gt-hook-f">
+        <div class="field"><label for="gt-hook-url">Webhook URL</label><input class="inp" id="gt-hook-url" readonly value="${new URL('/api/ingress/github', inst.url).href}">
+          <span class="hint">GitHub tells Worca about new issues, comments and pull requests at once, also while the instance is asleep. Enter this URL on your GitHub App's page, or on a repository under Settings › Webhooks, with content type application/json and the events Issues, Issue comments and Pull requests.</span></div>
+        <div class="field"><label for="gt-hook-secret">Webhook secret</label><input class="inp" id="gt-hook-secret" type="password" autocomplete="off">
+          <span class="hint">${g.webhook ? stored('', g.webhook.setAt) : 'The same secret as on GitHub: at least 16 characters, best a long random one.'}</span></div>
+      </div>
+
       <fieldset class="field inst-fieldset"><legend>Azure DevOps</legend><div class="checks">
         ${radio('gt-az', 'none', !g.azure, 'None')}${radio('gt-az', 'pat', !!g.azure, 'A personal access token', 'Code read and write; Work items read for Boards')}
       </div></fieldset>
@@ -150,11 +160,12 @@ export function gitModal({ inst, git: g, path, href, name, reload, alive, alert 
     $('#gt-app', m).hidden = pick('gt-gh') !== 'app';
     $('#gt-tok', m).hidden = pick('gt-gh') !== 'token';
     $('#gt-app-secret-f', m).hidden = !$('#gt-app-signin', m).checked;
+    $('#gt-hook-f', m).hidden = !$('#gt-hook', m).checked;
     $('#gt-ado-f', m).hidden = pick('gt-az') !== 'pat';
     $('#gt-bb-f', m).hidden = pick('gt-bb') === 'none';
     $('#gt-bb-email-f', m).hidden = pick('gt-bb') !== 'api-token';
   };
-  for (const el of $$('input[type=radio], #gt-app-signin', m)) el.addEventListener('change', sync);
+  for (const el of $$('input[type=radio], #gt-app-signin, #gt-hook', m)) el.addEventListener('change', sync);
   sync();
 
   // The private key is never left on screen: masked while typed (where the browser can), and once
@@ -188,6 +199,7 @@ export function gitModal({ inst, git: g, path, href, name, reload, alive, alert 
     else if (ghPick === 'app') {
       body.github = { kind: 'app', appId: val('gt-app-id'), privateKey: secret('gt-app-key'), installationId: val('gt-app-inst') || null, signIn: $('#gt-app-signin', m).checked ? { clientSecret: secret('gt-app-secret') } : null };
     } else body.github = { kind: 'token', token: secret('gt-token') };
+    body.webhook = $('#gt-hook', m).checked ? { secret: secret('gt-hook-secret') } : null;
     body.azure = pick('gt-az') === 'pat' ? { token: secret('gt-ado') } : null;
     const bb = pick('gt-bb');
     body.bitbucket = bb === 'none' ? null : { token: secret('gt-bb-token'), email: bb === 'api-token' ? val('gt-bb-email') : null };

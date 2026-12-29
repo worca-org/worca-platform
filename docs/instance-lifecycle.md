@@ -420,7 +420,7 @@ the org's tenant admins on the instance page; nothing is set until they do, and 
   out as (`instance`, `prefer`: the person who acted when they connected GitHub, the default;
   `required`: only that person). With an App, members can also sign in with GitHub on the key page
   through it, which needs the App's client secret. A secret left out of a save keeps the stored
-  one of the same kind. The dialog never leaves a secret on screen: tokens are password fields, and the
+  one of the same kind. Also the secret of a GitHub webhook ([Webhooks](#webhooks)). The dialog never leaves a secret on screen: tokens are password fields, and the
   App's private key (pasted, or read from the .pem file) folds into a "ready to save" row.
 - **Checked** before it is saved: an App with a JWT signed by its key (`GET /app`, the answer must
   name the same App ID; then its installation, or that it is installed somewhere), a token with
@@ -429,7 +429,7 @@ the org's tenant admins on the instance page; nothing is set until they do, and 
 - **Sent** as Worca's own variables (`gitVariables`): `WORCA_GH_APP_ID`, `WORCA_GH_APP_KEY_B64`,
   `WORCA_GH_APP_INSTALLATION_ID` or `GH_TOKEN`; `WORCA_ADO_TOKEN`; `WORCA_BB_TOKEN` (and
   `WORCA_BB_EMAIL`); `GIT_AUTHOR_*` and `GIT_COMMITTER_*`; `WORCA_CLONE_ALLOW`;
-  `WORCA_GH_AS_PERSON`. On the broker `WORCA_BROKER_GITHUB_CLIENT_ID` and `_SECRET` when members
+  `WORCA_GH_AS_PERSON`; `WORCA_GH_WEBHOOK_SECRET`. On the broker `WORCA_BROKER_GITHUB_CLIENT_ID` and `_SECRET` when members
   sign in through the App. Every other managed git variable (`WORCA_GIT_VARIABLES`,
   `BROKER_GIT_VARIABLES`: token pairs, a hand-set `GH_TOKEN`, …) is deleted, so nothing can win
   over the configured credential. Worca keeps all of them from agents.
@@ -496,6 +496,8 @@ run has no signed-in person to charge"). Per instance, the org's tenant admins p
   visits; see [Keep running](#keep-running).
 - **Schedules:** before suspending, the gate object sets a second alarm 10 minutes before the
   next scheduled run, which wakes the instance the same way a visit does (D56).
+- **Webhooks (D84):** a signed GitHub delivery with work in it wakes the instance too; see
+  [Webhooks](#webhooks).
 - **Suspending:** a Workflow stops the latest deployment of each service (worca, broker,
   cloudflared) with Railway's `deploymentStop` (D48), waits until Railway reports them stopped
   (a stopped deployment keeps the status `SUCCESS`; see [Railway](railway.md#stopping-and-waking)),
@@ -527,11 +529,40 @@ body or an open WebSocket. The limits are the gate vars `UPSTREAM_PAGE_TIMEOUT_S
 `UPSTREAM_TIMEOUT_SECONDS`. Suspended instances never reach this: the gate shows the starting
 page and wakes them without forwarding.
 
+### Webhooks
+
+D84; `src/gate/webhook.ts`, `GateObject.webhook`, `verifyGithubWebhook` in
+`src/control/instances/rpc-handlers.ts`. For instances that work on GitHub events (Worca's Git
+automations): they can sleep between events instead of running around the clock to poll for them.
+
+- **Setup**: a tenant admin turns on "GitHub webhook" in the git credentials dialog and enters a
+  secret; GitHub (the App's page, or a repository's Settings › Webhooks) gets the URL shown there,
+  `https://<instance>/api/ingress/github`, the same secret, content type `application/json` and
+  the events Issues, Issue comments and Pull requests. Saving restarts Worca, which gets the
+  secret as `WORCA_GH_WEBHOOK_SECRET`. Worca needs to support that route; an older one answers 404.
+- **Checked first**: the control plane verifies `X-Hub-Signature-256` over the body (1 MB at most,
+  Worca's own limit). Not signed, no secret stored, or no such instance: the same 404.
+- **Running**: the delivery is forwarded without an identity token, and Worca checks the signature
+  again. One with work in it counts as a visit.
+- **Suspended**: answered 202. One with work in it starts a wake (`requestWake` with reason
+  `webhook`); a ping, a push, a closed issue and so on don't. The delivery isn't kept: Worca
+  polls GitHub when it starts and picks up what happened meanwhile, so Worca's polling
+  (`WORCA_AUTOMATIONS_POLL`) must stay on.
+- **While going to sleep**: the services stop before the status becomes `suspended`, so a delivery
+  in between may get lost. The gate object remembers when it asked for the suspend; if work
+  arrived after that, it wakes the instance as soon as it is suspended.
+- **Creating, upgrading, stopped**: 503, and nothing starts. After an upgrade Worca catches up as
+  above. GitHub lists the failed delivery and can send it again.
+- **How soon it sleeps again**: a full idle period (`gate.idleSeconds`, a day by default) after
+  the event, once the heartbeat says `suspendable`. A deployment whose instances mostly wait for
+  events saves more with a shorter one.
+
 ### Keep running
 
 D82; `PUT /instances/:id/keep-running` in `src/control/instances/routes.ts`, `setKeepRunning` in
 `src/gate/gate-object.ts`. For event-driven instances that receive no visits (they poll an
-outside service and act on their own), which the idle suspend would otherwise put to sleep.
+outside service and act on their own), which the idle suspend would otherwise put to sleep. For
+GitHub events a [webhook](#webhooks) wakes the instance instead, so it need not be kept running.
 
 - **Setting**: `instances.keep_running` (migration 0033), 0 for every instance, new and existing.
   Tenant admins switch it on the instance page ("Keep running", under "How it runs"); members

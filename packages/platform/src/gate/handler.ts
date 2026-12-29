@@ -1,5 +1,5 @@
 // The gate: every request to *.INSTANCE_DOMAIN (architecture.md "Each request after that", security.md
-// "Isolation between instances"). Order: host, cookie sanity, callback, cross-origin check, pass,
+// "Isolation between instances"). Order: host, signed webhook, cookie sanity, callback, cross-origin check, pass,
 // gate object check, token renewal, forward.
 import { GATE_PATHS, type HostEntry, type WakePhase } from '../shared/contracts';
 import type { CheckResult, GateObject, GateStatus } from './gate-object';
@@ -13,6 +13,7 @@ import {
   creatingPage, errorPage, jsonResponse, notFoundPage, recoveryPage, signedOutPage, startingPage, stoppedPage, upgradingPage,
 } from './pages';
 import { siteOf } from '../shared/site';
+import { handleGithubWebhook, isGithubWebhook } from './webhook';
 import { handleCallback, isGatePath, nowSeconds, signInRequired } from './signin';
 
 /** Renew the identity token when less than this is left (architecture.md). */
@@ -88,6 +89,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   const host = instanceHost(request, env);
   const notFound = () => notFoundPage(siteOf(env), { host, appOrigin: env.APP_ORIGIN });
   if (!host) return notFound();
+  // D84: the one request that needs no session: GitHub's, proven by its signature.
+  if (isGithubWebhook(request)) return handleGithubWebhook(request, env, host, await lookupHost(env, host));
   const cookieHeader = request.headers.get('cookie');
   if (cookieHeaderBroken(cookieHeader)) return recoveryPage(siteOf(env));
 

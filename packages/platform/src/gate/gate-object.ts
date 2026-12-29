@@ -1,9 +1,9 @@
 // The gate object: one Durable Object per instance (D43). Source of truth for the instance's
 // status as the gate sees it, its live gate sessions, its last visit, waking, and the alarm that
 // suspends it when idle (D27, unless the instance is kept running, D82) or wakes it before a
-// scheduled run (D56).
+// scheduled run (D56) or for a webhook that arrived while it was going to sleep (D84).
 import { DurableObject } from 'cloudflare:workers';
-import type { GateBeat, GateState, InstanceStatus, SessionFilter } from '../shared/contracts';
+import type { GateBeat, GateState, InstanceStatus, SessionFilter, WakeReason } from '../shared/contracts';
 import { alarmSettings } from './config';
 import { randomId } from './cookie';
 import type { Env } from './env';
@@ -34,11 +34,15 @@ interface Meta {
   recheckAt: number | null; // unix ms: not before this, after a declined or requested suspend
   keepRunning: boolean; // D82: never idle-suspended
   keepRunningAt: number | null; // unix ms: when keepRunning last changed (restarts the idle clock)
+  suspendAskedAt: number | null; // unix ms: the last request to suspend
+  webhookAt: number | null; // unix ms: the last webhook with work in it while running (D84)
+  wakeDue: boolean; // D84: suspended although a webhook came after suspendAskedAt: wake at once
 }
 
 const EMPTY: Meta = {
   instanceId: null, status: 'unknown', statusAt: null, lastVisit: null, suspendable: null,
   nextScheduledAt: null, wakingSince: null, recheckAt: null, keepRunning: false, keepRunningAt: null,
+  suspendAskedAt: null, webhookAt: null, wakeDue: false,
 };
 
 export class GateObject extends DurableObject<Env> {
@@ -133,6 +137,10 @@ export class GateObject extends DurableObject<Env> {
     if (this.meta.status === status) return;
     const patch: Partial<Meta> = { status, statusAt: Date.now(), recheckAt: null };
     if (status !== 'suspended') patch.wakingSince = null;
+    // D84: the services stop before the status changes, so an event in between may never have been
+    // worked on. Waking makes worca catch up on it.
+    const { webhookAt, suspendAskedAt } = this.meta;
+    patch.wakeDue = status === 'suspended' && webhookAt !== null && suspendAskedAt !== null && webhookAt >= suspendAskedAt;
     this.save(patch);
     await this.planAlarm();
   }
@@ -167,18 +175,41 @@ export class GateObject extends DurableObject<Env> {
     return { keepRunning: on, keepRunningAt: Date.now(), recheckAt: null };
   }
 
+  /**
+   * D84: a signed webhook. One with work in it wakes a suspended instance, and counts as a visit
+   * of a running one. Returns the status the gate answers by.
+   */
+  async webhook(instanceId: string, hasWork: boolean): Promise<GateStatus> {
+    this.remember(instanceId);
+    const { status } = this.meta;
+    if (!hasWork) return status;
+    if (status === 'suspended') {
+      try {
+        await this.startWake(instanceId, 'webhook');
+      } catch (err) {
+        // Nobody is waiting on a page to ask again, so the alarm does.
+        console.error('webhook wake failed', err);
+        await this.ctx.storage.setAlarm(Date.now() + ALARM_RETRY_MS);
+      }
+    } else if (status === 'running') {
+      this.save({ webhookAt: Date.now() });
+      await this.recordVisit();
+    }
+    return status;
+  }
+
   /** Starts one wake however many visitors wait (instance-lifecycle.md, Waking). */
-  async startWake(instanceId: string, reason: 'visit' | 'schedule'): Promise<boolean> {
+  async startWake(instanceId: string, reason: WakeReason): Promise<boolean> {
     this.remember(instanceId);
     if (this.meta.status !== 'suspended') return false;
     const now = Date.now();
     if (this.meta.wakingSince !== null && now - this.meta.wakingSince < WAKE_TIMEOUT_MS) return false;
-    this.save({ wakingSince: now }); // set before the call so concurrent visits see it
+    this.save({ wakingSince: now, wakeDue: false }); // set before the call so concurrent visits see it
     try {
       await this.env.CONTROL.requestWake(instanceId, reason);
       return true;
     } catch (err) {
-      this.save({ wakingSince: null });
+      this.save({ wakingSince: null, wakeDue: reason === 'webhook' });
       throw err;
     }
   }
@@ -205,7 +236,7 @@ export class GateObject extends DurableObject<Env> {
     };
   }
 
-  // ---- alarms (D27, D56, D82) ---------------------------------------------------------------
+  // ---- alarms (D27, D56, D82, D84) ----------------------------------------------------------
 
   /**
    * When the instance counts as idle: a day after the last visit, the last status change or the
@@ -224,7 +255,7 @@ export class GateObject extends DurableObject<Env> {
   private desiredAlarm(): number | null {
     const m = this.meta;
     if (m.status === 'running') return m.keepRunning ? null : Math.max(this.idleAt(), m.recheckAt ?? 0);
-    if (m.status === 'suspended' && m.wakingSince === null) return this.scheduleWakeAt();
+    if (m.status === 'suspended' && m.wakingSince === null) return m.wakeDue ? Date.now() : this.scheduleWakeAt();
     return null;
   }
 
@@ -241,6 +272,7 @@ export class GateObject extends DurableObject<Env> {
     const now = Date.now();
     try {
       if (instanceId && this.meta.status === 'running' && !this.meta.keepRunning && now >= this.idleAt()) await this.idle(instanceId, now);
+      if (instanceId && this.meta.wakeDue) await this.startWake(instanceId, 'webhook');
       const wakeAt = this.scheduleWakeAt();
       if (instanceId && this.meta.status === 'suspended' && wakeAt !== null && now >= wakeAt) {
         await this.startWake(instanceId, 'schedule');
@@ -257,6 +289,8 @@ export class GateObject extends DurableObject<Env> {
   private async idle(instanceId: string, now: number): Promise<void> {
     // Either way, don't ask again before the recheck time; setStatus('suspended') clears it.
     this.save({ recheckAt: now + alarmSettings(this.env).recheck * 1000 });
-    if (this.meta.suspendable === true) await this.env.CONTROL.requestSuspend(instanceId);
+    if (this.meta.suspendable !== true) return;
+    this.save({ suspendAskedAt: now });
+    await this.env.CONTROL.requestSuspend(instanceId);
   }
 }

@@ -159,6 +159,7 @@ const GitSchema = z
       .optional(),
     azure: z.object({ token: Secret }).strict().nullable().optional(),
     bitbucket: z.object({ token: Secret, email: z.string().max(300).nullable().optional() }).strict().nullable().optional(),
+    webhook: z.object({ secret: Secret }).strict().nullable().optional(),
     identity: z.object({ name: z.string().max(300), email: z.string().max(300) }).strict().nullable().optional(),
     cloneAllow: z.array(z.string().max(400)).max(500).optional(),
     pushAs: z.enum(PUSH_AS).optional(),
@@ -766,8 +767,8 @@ instancesApp.get('/:orgId/instances/:id/git', member, async (c) => {
 /**
  * Sets the instance's git configuration. The body is the wanted state; a secret left out keeps the
  * stored one, a host set to null removes its credential. `version`: the git version the change was
- * based on (409 git_changed). Adding or replacing a credential or the client secret, or changing the
- * clone allowlist, needs a passkey session. A new GitHub App or token is checked against GitHub
+ * based on (409 git_changed). Adding or replacing a credential, the client secret or the webhook secret
+ * (D84), or changing the clone allowlist, needs a passkey session. A new GitHub App or token is checked against GitHub
  * first (422 with the reason and field; 502 git_check_failed when GitHub didn't answer). Results as
  * remote access: 'applying' (Worca restarts), 'saved' (next start), 'unchanged'. Always 200.
  */
