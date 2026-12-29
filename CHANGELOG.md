@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## @worca/platform 1.0.0-rc.5
+
 ### Added
 
 - GitHub webhooks wake a sleeping instance: a tenant admin stores the webhook's secret with the
