@@ -104,11 +104,11 @@ export function gitModal({ inst, git: g, path, href, name, reload, alive, alert 
       <div id="gt-tok" class="field"><label for="gt-token">Token</label><input class="inp" id="gt-token" type="password" autocomplete="off" placeholder="github_pat_…">
         <span class="hint">${tok ? stored(`${tok.login ? `${tok.login}, ` : ''}…${tok.last4}`, tok.setAt) : 'Pushes and pull requests show the account that owns it, often a bot account.'}</span></div>
 
-      <label class="row" for="gt-hook">${icon('activity')}<div class="t"><b>GitHub webhook</b><span>GitHub tells Worca about new issues and pull requests at once, and wakes this instance when it is asleep.</span></div>
+      <label class="row" for="gt-hook">${icon('activity')}<div class="t"><b>GitHub webhook</b><span>Wakes this instance for new work</span></div>
         <div class="r"><span class="switch"><input type="checkbox" id="gt-hook" ${g.webhook ? 'checked' : ''}><i></i></span></div></label>
       <div class="stack" id="gt-hook-f">
         <div class="field"><label for="gt-hook-url">Webhook URL</label><input class="inp" id="gt-hook-url" readonly value="${new URL('/api/ingress/github', inst.url).href}">
-          <span class="hint">Enter it on your GitHub App's page, or on a repository under Settings › Webhooks, with content type application/json and the events Issues, Issue comments and Pull requests.</span></div>
+          <span class="hint">GitHub tells Worca about new issues, comments and pull requests at once, also while the instance is asleep. Enter this URL on your GitHub App's page, or on a repository under Settings › Webhooks, with content type application/json and the events Issues, Issue comments and Pull requests.</span></div>
         <div class="field"><label for="gt-hook-secret">Webhook secret</label><input class="inp" id="gt-hook-secret" type="password" autocomplete="off">
           <span class="hint">${g.webhook ? stored('', g.webhook.setAt) : 'The same secret as on GitHub: at least 16 characters, best a long random one.'}</span></div>
       </div>
