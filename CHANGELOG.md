@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- GitHub webhooks wake a sleeping instance: a tenant admin stores the webhook's secret with the
+  instance's git credentials, and GitHub's signed deliveries to
+  `https://<instance>/api/ingress/github` pass the gate without a session. A delivery Worca acts on
+  (issues, issue comments, pull requests) wakes a suspended instance, which catches up from GitHub
+  as it starts, so instances that work on repository events no longer need "Keep running". Anything
+  unsigned gets a 404. Off until a secret is stored; Worca gets it as `WORCA_GH_WEBHOOK_SECRET`,
+  and once git settings are saved a value set by hand is replaced. No migration (D84,
+  docs/instance-lifecycle.md "Webhooks").
+
 ## @worca/platform 1.0.0-rc.4, @worca/create-platform 1.0.0-rc.3
 
 ### Added

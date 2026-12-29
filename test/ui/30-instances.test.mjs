@@ -351,6 +351,16 @@ describe('org instances', { skip }, () => {
     await t.page.locator('#gt-app-key-set').waitFor();
     assert.equal(await t.page.inputValue('#gt-app-key'), KEY);
     await t.page.locator('input[name="gt-gh"][value="none"]').check();
+    // The webhook (D84): its URL to copy to GitHub, and a secret that is refused when too short.
+    assert.equal(await t.page.locator('#gt-hook-f').isVisible(), false);
+    await t.page.locator('label[for="gt-hook"]').click();
+    assert.match(await t.page.inputValue('#gt-hook-url'), new RegExp(`^http.*${inst.host.replaceAll('.', '\\.')}.*/api/ingress/github$`));
+    await t.page.fill('#gt-hook-secret', 'short');
+    await t.page.click('#gt-next');
+    await t.page.click('#gt-go');
+    await t.page.locator('.field:has(#gt-hook-secret) .field-error').waitFor();
+    const HOOK = `hook-${Date.now().toString(36)}-0123456789abcdef`;
+    await t.page.fill('#gt-hook-secret', HOOK);
     await t.page.locator('input[name="gt-az"][value="pat"]').check();
     await t.page.fill('#gt-ado', PAT);
     await t.page.fill('#gt-id-name', 'Acme Worca');
@@ -372,12 +382,16 @@ describe('org instances', { skip }, () => {
     const git = expectStatus(await admin.get(`/api/orgs/${orgId}/instances/${inst.id}/git`), 200).json();
     assert.deepEqual({ azure: git.azure.last4, identity: git.identity, cloneAllow: git.cloneAllow, pending: git.pending }, { azure: 'wxyz', identity: { name: 'Acme Worca', email: 'worca@acme.test' }, cloneAllow: ['dev.azure.com/acme/*'], pending: false });
     assert.ok(!JSON.stringify(git).includes(PAT), 'the token never comes back');
+    assert.ok(git.webhook.setAt > 0 && !JSON.stringify(git).includes(HOOK), 'nor does the webhook secret');
 
     // Reopened: the token field is empty and says what is stored.
     await t.page.reload();
     await settled(t.page);
     await t.page.click('#edit-git');
     assert.equal(await t.page.inputValue('#gt-ado'), '');
+    assert.equal(await t.page.locator('#gt-hook').isChecked(), true);
+    assert.equal(await t.page.inputValue('#gt-hook-secret'), '');
+    assert.match(await t.page.locator('#gt-hook-secret + .hint').innerText(), /Stored since/);
     assert.match(await t.page.locator('#gt-ado-f .hint').innerText(), /Stored \(…wxyz\)/);
     assert.ok(!(await t.page.content()).includes(PAT));
     await t.page.click('[data-close]');

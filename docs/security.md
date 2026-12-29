@@ -77,6 +77,13 @@ output is shown.
 Also: HSTS with `includeSubDomains` on all of `worca.run`, submitted to the preload list, so nobody
 on the visitor's network can plant cookies through a plain-http subdomain.
 
+**The one exception: GitHub's webhook (D84).** `POST /api/ingress/github`, exactly that path, on an
+instance's own hostname (never its key page) needs no session and skips the cross-origin check. It
+carries its own proof, an HMAC-SHA-256 signature over the body, which the control plane verifies
+with the instance's secret before anything else happens: an unsigned request can't wake an
+instance, learn its status or reach Worca. The gate never sees the secret. Each correctly formed
+attempt costs one control-plane lookup.
+
 Keep all gate headers after the PSL listing; only the cookie rows become unnecessary.
 
 ### What the gate depends on
@@ -204,7 +211,7 @@ AES-256-GCM through WebCrypto. Each ciphertext is bound to its table, column, ro
 | random slugs, hostnames | SSO connector settings and client secrets |
 | heartbeat numbers | OAuth tokens |
 | audit action types | invite addresses |
-| | instances' git credentials, commit identity and clone allowlist (D79) |
+| | instances' git credentials, webhook secret (D84), commit identity and clone allowlist (D79) |
 | | audit log details |
 | | staff notes on registration codes, support request reasons |
 | access request source, status and timestamps | access request address, use case, company and staff message (the request's own key, D69) |

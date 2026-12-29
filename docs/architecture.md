@@ -70,6 +70,7 @@ The gate object is asked only when it matters (D44):
 | GET or HEAD with an expired pass | Yes, once; then a new pass for 60 seconds |
 | Any method that changes state | Yes, every time |
 | WebSocket upgrade | Yes, every time |
+| GitHub's signed webhook (D84) | Yes, every time, by signature instead of a session ([Webhooks](instance-lifecycle.md#webhooks)) |
 
 When asked, the gate object checks that the session still exists and the instance is `running`,
 and records the visit. If the identity token in the cookie has less than two minutes left, the

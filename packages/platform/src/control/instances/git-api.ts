@@ -25,6 +25,7 @@ export async function readGit(env: Env, row: GitCols): Promise<GitSettings> {
     github: s.github ?? null,
     azure: s.azure ?? null,
     bitbucket: s.bitbucket ?? null,
+    webhook: s.webhook ?? null,
     identity: s.identity ?? null,
     cloneAllow: Array.isArray(s.cloneAllow) ? s.cloneAllow : [],
     pushAs: s.pushAs ?? EMPTY_GIT.pushAs,

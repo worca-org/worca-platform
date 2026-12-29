@@ -46,12 +46,14 @@ export interface GitSettings {
   github: GithubApp | GithubToken | null;
   azure: AzureToken | null;
   bitbucket: BitbucketToken | null;
+  /** D84: signs GitHub's webhook deliveries; the gate lets those through and Worca checks them again. */
+  webhook: { secret: string; setAt: number } | null;
   identity: { name: string; email: string } | null;
   cloneAllow: string[];
   pushAs: PushAs;
 }
 
-export const EMPTY_GIT: GitSettings = Object.freeze({ github: null, azure: null, bitbucket: null, identity: null, cloneAllow: [], pushAs: DEFAULT_PUSH_AS }) as GitSettings;
+export const EMPTY_GIT: GitSettings = Object.freeze({ github: null, azure: null, bitbucket: null, webhook: null, identity: null, cloneAllow: [], pushAs: DEFAULT_PUSH_AS }) as GitSettings;
 
 // ---- input ----------------------------------------------------------------------------------------
 
@@ -64,6 +66,7 @@ export interface GitInput {
   github?: { kind: 'app'; appId: string; privateKey?: string; installationId?: string | null; signIn?: { clientSecret?: string } | null } | { kind: 'token'; token?: string } | null;
   azure?: { token?: string } | null;
   bitbucket?: { token?: string; email?: string | null } | null;
+  webhook?: { secret?: string } | null;
   identity?: { name: string; email: string } | null;
   cloneAllow?: string[];
   pushAs?: PushAs;
@@ -77,6 +80,7 @@ export interface GitProblem {
     | 'git_private_key_invalid'
     | 'git_installation_invalid'
     | 'git_token_invalid' // not a plausible token (whitespace, too short or long)
+    | 'git_webhook_secret_invalid'
     | 'git_email_invalid'
     | 'git_identity_invalid'
     | 'git_clone_allow_invalid';
@@ -85,6 +89,8 @@ export interface GitProblem {
 }
 
 export const MAX_CLONE_ALLOW = 100;
+/** The webhook URL is public, so its secret must not be guessable. */
+export const MIN_WEBHOOK_SECRET = 16;
 const PEM_RE = /^-----BEGIN (RSA )?PRIVATE KEY-----\s+[A-Za-z0-9+/=\s]+-----END (RSA )?PRIVATE KEY-----$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -207,6 +213,16 @@ export function mergeGitInput(cur: GitSettings, input: GitInput, now: number): {
     }
   }
 
+  if (input.webhook !== undefined) {
+    const w = input.webhook;
+    if (w === null) next.webhook = null;
+    else if (w.secret !== undefined && String(w.secret).trim()) {
+      const s = cleanToken(w.secret);
+      if (!s || s.length < MIN_WEBHOOK_SECRET) return { problem: { code: 'git_webhook_secret_invalid', field: 'webhook.secret' } };
+      next.webhook = cur.webhook?.secret === s ? cur.webhook : { secret: s, setAt: now };
+    } else if (!cur.webhook) return { problem: { code: 'git_secret_required', field: 'webhook.secret' } };
+  }
+
   if (input.identity !== undefined) {
     if (input.identity === null) next.identity = null;
     else {
@@ -256,6 +272,7 @@ export function sameGit(a: GitSettings, b: GitSettings): boolean {
     sameGithub(a.github, b.github) &&
     a.azure?.token === b.azure?.token &&
     a.bitbucket?.token === b.bitbucket?.token && (a.bitbucket?.email ?? null) === (b.bitbucket?.email ?? null) &&
+    a.webhook?.secret === b.webhook?.secret &&
     a.identity?.name === b.identity?.name && a.identity?.email === b.identity?.email &&
     sameList(a.cloneAllow, b.cloneAllow) &&
     a.pushAs === b.pushAs
@@ -274,7 +291,8 @@ export function githubNeedsCheck(cur: GitSettings, next: GitSettings): boolean {
 
 /**
  * Whether the change needs a passkey session (D79, as D72 and D73): adding or replacing a
- * credential or the client secret (with it, whoever saves it decides what Worca pushes as), or
+ * credential, the client secret (with it, whoever saves it decides what Worca pushes as) or the
+ * webhook secret (whoever knows it can send Worca events), or
  * changing the clone allowlist. Removing a credential, the commit identity and who pushes go out
  * as don't.
  */
@@ -288,6 +306,7 @@ export function gitNeedsMfa(cur: GitSettings, next: GitSettings): boolean {
   }
   if (next.azure && next.azure.token !== cur.azure?.token) return true;
   if (next.bitbucket && (next.bitbucket.token !== cur.bitbucket?.token || next.bitbucket.email !== (cur.bitbucket?.email ?? null))) return true;
+  if (next.webhook && next.webhook.secret !== cur.webhook?.secret) return true;
   return !sameList(cur.cloneAllow, next.cloneAllow);
 }
 
@@ -305,6 +324,7 @@ export function gitChanges(cur: GitSettings, next: GitSettings): Record<string, 
   if (cur.bitbucket?.token !== next.bitbucket?.token || (cur.bitbucket?.email ?? null) !== (next.bitbucket?.email ?? null)) {
     out.bitbucket = next.bitbucket ? (next.bitbucket.email ? 'api-token' : 'access-token') : null;
   }
+  if (cur.webhook?.secret !== next.webhook?.secret) out.webhook = next.webhook ? 'set' : null;
   if (cur.identity?.name !== next.identity?.name || cur.identity?.email !== next.identity?.email) out.identity = next.identity ? 'set' : null;
   if (!sameList(cur.cloneAllow, next.cloneAllow)) out.cloneAllow = next.cloneAllow;
   if (cur.pushAs !== next.pushAs) out.pushAs = { from: cur.pushAs, to: next.pushAs };
@@ -326,6 +346,7 @@ export function gitView(s: GitSettings) {
         : { kind: 'token' as const, login: g.login, last4: last4(g.token), setAt: g.setAt },
     azure: s.azure ? { last4: last4(s.azure.token), setAt: s.azure.setAt } : null,
     bitbucket: s.bitbucket ? { kind: s.bitbucket.email ? ('api-token' as const) : ('access-token' as const), email: s.bitbucket.email, last4: last4(s.bitbucket.token), setAt: s.bitbucket.setAt } : null,
+    webhook: s.webhook ? { setAt: s.webhook.setAt } : null,
     identity: s.identity,
     cloneAllow: s.cloneAllow,
     pushAs: s.pushAs,
@@ -347,7 +368,7 @@ export const WORCA_GIT_VARIABLES = Object.freeze([
   'WORCA_ADO_TOKEN', 'WORCA_ADO_READ_TOKEN', 'WORCA_ADO_WRITE_TOKEN', 'AZURE_DEVOPS_EXT_PAT',
   'WORCA_BB_TOKEN', 'WORCA_BB_READ_TOKEN', 'WORCA_BB_WRITE_TOKEN', 'WORCA_BB_EMAIL',
   'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL',
-  'WORCA_CLONE_ALLOW', 'WORCA_GH_AS_PERSON',
+  'WORCA_CLONE_ALLOW', 'WORCA_GH_AS_PERSON', 'WORCA_GH_WEBHOOK_SECRET',
 ]);
 /** And on the broker: the GitHub App's client ID and secret for members' sign-in (worca-cc src/broker/config.mjs). */
 export const BROKER_GIT_VARIABLES = Object.freeze(['WORCA_BROKER_GITHUB_CLIENT_ID', 'WORCA_BROKER_GITHUB_CLIENT_SECRET', 'WORCA_BROKER_GITHUB_SCOPES']);
@@ -378,6 +399,7 @@ export function gitVariables(s: GitSettings): GitVariables {
     worca.WORCA_BB_TOKEN = s.bitbucket.token;
     if (s.bitbucket.email) worca.WORCA_BB_EMAIL = s.bitbucket.email;
   }
+  if (s.webhook) worca.WORCA_GH_WEBHOOK_SECRET = s.webhook.secret;
   if (s.identity) {
     worca.GIT_AUTHOR_NAME = worca.GIT_COMMITTER_NAME = s.identity.name;
     worca.GIT_AUTHOR_EMAIL = worca.GIT_COMMITTER_EMAIL = s.identity.email;
